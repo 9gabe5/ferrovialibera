@@ -12,6 +12,22 @@ function testo(value: unknown, max: number) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+type Bonifico = { intestatario: string; iban: string; bic: string; indirizzo: string };
+
+function coordinateBonifico(): Bonifico | null {
+  const coordinate = process.env.CALENDARIO_COORDINATE_BONIFICO;
+  if (!coordinate) return null;
+  try {
+    const dati = JSON.parse(coordinate);
+    if (dati && ["intestatario", "iban", "bic", "indirizzo"].every(campo =>
+      typeof dati[campo] === "string" && dati[campo].trim()
+    )) return dati;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function GET() {
   if (!process.env.RESEND_API_KEY || !process.env.NOTIFICA_FROM) return risposta({ stock: null });
   try {
@@ -36,11 +52,25 @@ async function inviaEmail(r: Richiesta, destinatario: string, associazione: bool
       : `Totale: ${importo(r.totale)}${roma ? "" : " (imballaggio e spedizione inclusi)"}`,
   ].filter(Boolean).join("\n");
 
+  const bonifico = r.totale !== null && !associazione ? coordinateBonifico() : null;
+  const istruzioniBonifico = bonifico
+    ? [
+        "Bonifico bancario",
+        `Intestatario: ${bonifico.intestatario}`,
+        `IBAN: ${bonifico.iban}`,
+        `BIC: ${bonifico.bic}`,
+        `Indirizzo dell’intestatario: ${bonifico.indirizzo}`,
+        `Importo: ${importo(r.totale!)}`,
+        `Causale: Calendario 2027 – ordine ${codice}`,
+        `Dopo il bonifico, invia la ricevuta a info@ferrovialibera.it indicando il numero d’ordine ${codice}.`,
+      ].join("\n")
+    : "Per il bonifico, chiedi le coordinate a info@ferrovialibera.it indicando il numero d’ordine.";
+
   const seguito = preventivo
-    ? "Ti contatteremo via email con il costo della spedizione. Potrai decidere se confermare dopo aver ricevuto il totale. La richiesta di preventivo non riserva copie."
+    ? "Ti contatteremo via email con il costo della spedizione. Aspetta il totale prima di confermare e pagare. La richiesta di preventivo non riserva copie."
     : roma
-      ? "Ti contatteremo via email per concordare il pagamento e il luogo e l’orario della consegna a mano a Roma."
-      : "Ti contatteremo via email per concordare il pagamento e la spedizione. Ti invieremo il codice di tracciamento alla partenza del pacco.";
+      ? `Puoi pagare in contanti alla consegna oppure con bonifico. Ti contatteremo via email per concordare il luogo e l’orario della consegna a mano a Roma.\n\n${istruzioniBonifico}`
+      : `Il pagamento per la spedizione si effettua con bonifico. Ti invieremo il codice di tracciamento alla partenza del pacco.\n\n${istruzioniBonifico}`;
 
   const text = associazione
     ? `${r.nome} <${r.email}>\n\n${riepilogo}\n\nApri la Cabina di guida per consultare la richiesta ${codice}: https://www.ferrovialibera.it/admin/calendario-2027`
@@ -123,7 +153,12 @@ export async function POST(req: Request) {
         ...(associazione ? { email_associazione: true } : {}),
       }).eq("id", id);
     }
-    return risposta({ codice: id.slice(0, 8).toUpperCase(), emailInviata: cliente, preventivo: ordine.modalita === "preventivo" });
+    return risposta({
+      codice: id.slice(0, 8).toUpperCase(),
+      emailInviata: cliente,
+      preventivo: data.modalita === "preventivo",
+      bonifico: data.totale === null ? null : coordinateBonifico(),
+    });
   } catch {
     return risposta({ error: "Servizio momentaneamente non disponibile. Riprova tra poco." }, 503);
   }
