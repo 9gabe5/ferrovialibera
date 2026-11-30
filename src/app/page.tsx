@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { supabasePublic } from "@/lib/supabase";
 
@@ -23,15 +24,34 @@ export default async function Home() {
 
   return (
     <>
+      <section className="bg-pastello" aria-labelledby="calendario-in-home">
+        <div className="mx-auto grid max-w-6xl items-center gap-6 px-4 py-8 sm:grid-cols-[1fr_9rem] md:grid-cols-[1fr_13rem] md:gap-10 md:py-10">
+          <div>
+            <p className="font-display text-sm font-bold uppercase tracking-wide text-accento">Calendario 2027 di FerroViaLibera APS</p>
+            <h1 id="calendario-in-home" className="mt-2 font-display text-4xl font-black leading-tight md:text-5xl">I Binari del Tempo</h1>
+            <p className="mt-3 max-w-xl text-lg">Dodici stazioni italiane, ieri e oggi. Il ricavato sostiene FerroViaLibera APS.</p>
+            <p className="mt-3 font-semibold">A3 da parete · 10 € <span aria-hidden="true"> / </span> A5 da tavolo · 5 €</p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Link href="/negozio/calendario-2027#preordina" className="btn btn-accento">Preordina il calendario</Link>
+              <Link href="/negozio" className="btn btn-bordo">Negozio</Link>
+            </div>
+          </div>
+          <Link href="/negozio/calendario-2027" aria-label="Scopri il calendario I Binari del Tempo" className="w-full max-w-[12rem] sm:justify-self-end md:max-w-none">
+            <Image src="/immagini/calendario-2027/copertina.webp" width={1000} height={1250} sizes="(min-width: 768px) 208px, (min-width: 640px) 144px, 192px" priority alt="Copertina del calendario I Binari del Tempo 2027" className="h-auto w-full border border-accento/20" />
+          </Link>
+        </div>
+        <div className="filetto" aria-hidden="true" />
+      </section>
+
       {/* HERO: cartello di stazione */}
       <section className="cartello">
         <div className="max-w-6xl mx-auto px-4 py-20 md:py-28">
           <p className="font-mono text-sm normal-case tracking-normal text-antracite/60 mb-4">
             Associazione di personale ferroviario · fondata nel 2023
           </p>
-          <h1 className="text-4xl md:text-6xl leading-tight">
+          <h2 className="text-4xl md:text-6xl leading-tight">
             Per una ferrovia<br />libera da discriminazioni.
-          </h1>
+          </h2>
           <p className="mt-6 max-w-2xl normal-case tracking-normal font-body font-normal text-antracite/70 text-lg">
             Lavoriamo per un settore ferroviario pienamente inclusivo, dove ogni persona
             possa essere sé stessa — in cabina, in officina, in stazione e ovunque corra un binario.
