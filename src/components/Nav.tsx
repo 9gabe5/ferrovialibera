@@ -8,6 +8,7 @@ const voci = [
   { href: "/su-di-noi", label: "Su di noi" },
   { href: "/progetti", label: "Progetti" },
   { href: "/eventi", label: "Eventi" },
+  { href: "/negozio", label: "Negozio" },
   { href: "/tessera", label: "Tessera" },
   { href: "/social", label: "Social" },
   { href: "/press", label: "Press" },
@@ -18,6 +19,7 @@ const voci = [
 export default function Nav() {
   const [aperto, setAperto] = useState(false);
   const path = usePathname();
+  const voceAttiva = (href: string) => path === href || (href !== "/" && path.startsWith(`${href}/`));
 
   return (
     <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
@@ -32,7 +34,8 @@ export default function Nav() {
             <li key={v.href}>
               <Link
                 href={v.href}
-                className={`px-2 xl:px-3 py-2 font-display font-semibold text-xs xl:text-sm uppercase tracking-wide whitespace-nowrap hover:text-accento ${path === v.href ? "text-accento border-b-2 border-accento" : "text-antracite"}`}
+                aria-current={voceAttiva(v.href) ? (path === v.href ? "page" : "location") : undefined}
+                className={`px-2 xl:px-3 py-2 font-display font-semibold text-xs xl:text-sm uppercase tracking-wide whitespace-nowrap hover:text-accento ${voceAttiva(v.href) ? "text-accento border-b-2 border-accento" : "text-antracite"}`}
               >
                 {v.label}
               </Link>
@@ -61,7 +64,8 @@ export default function Nav() {
             <li key={v.href}>
               <Link
                 href={v.href}
-                className="block py-3 font-display font-semibold uppercase tracking-wide border-b border-gray-100"
+                aria-current={voceAttiva(v.href) ? (path === v.href ? "page" : "location") : undefined}
+                className={`block py-3 font-display font-semibold uppercase tracking-wide border-b border-gray-100 ${voceAttiva(v.href) ? "text-accento" : ""}`}
                 onClick={() => setAperto(false)}
               >
                 {v.label}
