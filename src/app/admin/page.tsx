@@ -309,6 +309,8 @@ export default function Admin() {
         </div>
       )}
 
+      <a href="/admin/calendario-2027" className="btn btn-bordo mb-4 text-xs">Preordini calendario</a>
+
       <div className="flex gap-2 mb-8 flex-wrap">
         {([
           ["persone", "Soci"],

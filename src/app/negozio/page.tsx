@@ -1,20 +1,8 @@
 import Link from "next/link";
-import { supabasePublic } from "@/lib/supabase";
 
 export const metadata = { title: "Negozio | FerroViaLibera" };
-export const revalidate = 300;
 
-export default async function Negozio() {
-  let attivo = false;
-  try {
-    const { data } = await supabasePublic
-      .from("impostazioni")
-      .select("valore")
-      .eq("chiave", "negozio_attivo")
-      .single();
-    attivo = data?.valore === "true";
-  } catch {}
-
+export default function Negozio() {
   return (
     <>
       <section className="cartello">
@@ -24,20 +12,9 @@ export default async function Negozio() {
         <div className="filetto" aria-hidden="true" />
       </section>
       <section className="max-w-3xl mx-auto px-4 py-14 text-center">
-        {attivo ? (
-          <p className="text-lg">Il negozio sta arrivando su questo binario… 🚧</p>
-        ) : (
-          <>
-            <p className="font-mono text-pietrisco text-lg">
-              ⏸ Il treno del negozio è momentaneamente fermo in deposito.
-            </p>
-            <p className="mt-3 text-pietrisco">
-              Torneremo con il Calendario Ferroviario 2027 e tanti altri gadget. Nel frattempo,
-              il modo migliore per sostenerci è il tesseramento!
-            </p>
-            <Link href="/tesseramento" className="btn btn-accento mt-6">Tesserati ora</Link>
-          </>
-        )}
+        <h2 className="font-display text-3xl font-bold text-accento">I Binari del Tempo</h2>
+        <p className="mt-3 text-pietrisco">Il calendario 2027 di FerroViaLibera APS, da parete o da tavolo.</p>
+        <Link href="/negozio/calendario-2027" className="btn btn-accento mt-6">Preordina il calendario</Link>
       </section>
     </>
   );
