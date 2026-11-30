@@ -50,7 +50,7 @@ export default function Calendario2027() {
         </section>
         <section id="preordina" className="scroll-mt-24 border border-gray-200 bg-white p-4 sm:p-7">
           <h2 className="font-display text-2xl font-bold text-accento sm:text-3xl">Preordina il calendario</h2>
-          <p className="mt-2 text-pietrisco">Scegli anche entrambi i formati in un unico preordine. Pagamento e consegna si concordano via email.</p>
+          <p className="mt-2 text-pietrisco">Scegli anche entrambi i formati in un unico preordine. Puoi pagare con bonifico o, per la consegna a mano a Roma, in contanti. Trovi le coordinate del bonifico dopo la conferma.</p>
           <FormPreordine />
         </section>
       </div>

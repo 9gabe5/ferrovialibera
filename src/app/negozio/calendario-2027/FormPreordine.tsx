@@ -9,7 +9,12 @@ const formati = [
   { id: "a5", nome: "A5 da tavolo", prezzo: prezzoA5 },
 ] as const;
 
-type Conferma = { codice: string; emailInviata: boolean; preventivo: boolean };
+type Conferma = {
+  codice: string;
+  emailInviata: boolean;
+  preventivo: boolean;
+  bonifico?: { intestatario: string; iban: string; bic: string; indirizzo: string } | null;
+};
 
 export default function FormPreordine() {
   const [stock, setStock] = useState<Disponibilita | null>(null);
@@ -86,6 +91,25 @@ export default function FormPreordine() {
         ? "Ti abbiamo inviato il riepilogo via email."
         : "La richiesta è registrata. Se il riepilogo non arriva, scrivici indicando il codice."}</p>
       {!esito.emailInviata && <a className="text-accento underline" href="mailto:info@ferrovialibera.it">info@ferrovialibera.it</a>}
+      {!esito.preventivo && (
+        <div className="mt-4 space-y-3 border-t border-accento/20 pt-4">
+          <h3 className="font-display text-lg font-bold">Come pagare</h3>
+          {consegna === "roma" && <p>Puoi pagare in contanti alla consegna a mano oppure con bonifico.</p>}
+          {esito.bonifico ? (
+            <>
+              <dl className="space-y-2">
+                <div><dt className="font-semibold">Intestatario</dt><dd>{esito.bonifico.intestatario}</dd></div>
+                <div><dt className="font-semibold">IBAN</dt><dd className="break-all font-mono">{esito.bonifico.iban}</dd></div>
+                <div><dt className="font-semibold">BIC</dt><dd className="font-mono">{esito.bonifico.bic}</dd></div>
+                <div><dt className="font-semibold">Indirizzo dell’intestatario</dt><dd>{esito.bonifico.indirizzo}</dd></div>
+                {ordine.totale !== null && <div><dt className="font-semibold">Importo</dt><dd>{importo(ordine.totale)}</dd></div>}
+                <div><dt className="font-semibold">Causale</dt><dd>Calendario 2027 – ordine {esito.codice}</dd></div>
+              </dl>
+              <p>Dopo il bonifico, invia la ricevuta a <a className="text-accento underline" href={`mailto:info@ferrovialibera.it?subject=${encodeURIComponent(`Bonifico calendario 2027 – ordine ${esito.codice}`)}`}>info@ferrovialibera.it</a> indicando il numero d’ordine <strong>{esito.codice}</strong>.</p>
+            </>
+          ) : <p>Per il bonifico, chiedi le coordinate a <a className="text-accento underline" href="mailto:info@ferrovialibera.it">info@ferrovialibera.it</a> indicando il numero d’ordine.</p>}
+        </div>
+      )}
     </div>
   );
 
@@ -114,11 +138,11 @@ export default function FormPreordine() {
           <legend className="font-display font-bold">Modalità di consegna</legend>
           <label className="flex gap-3 border border-gray-200 p-3">
             <input type="radio" name="consegna" checked={consegna === "roma"} onChange={() => setConsegna("roma")} />
-            <span><strong>Consegna a mano a Roma · Gratis</strong><span className="block text-sm text-pietrisco">Concordiamo il luogo via email.</span></span>
+            <span><strong>Consegna a mano a Roma · Gratis</strong><span className="block text-sm text-pietrisco">Concordiamo il luogo via email. Puoi pagare in contanti alla consegna o con bonifico.</span></span>
           </label>
           <label className="flex gap-3 border border-gray-200 p-3">
             <input type="radio" name="consegna" checked={consegna === "spedizione"} onChange={() => setConsegna("spedizione")} />
-            <span><strong>Spedizione tracciata in Italia · {importo(prezzoPacco)}</strong><span className="block text-sm text-pietrisco">Tariffa per un pacco fino a 2 kg, imballaggio incluso. Per più copie dello stesso formato, chiedi un preventivo.</span></span>
+            <span><strong>Spedizione tracciata in Italia · {importo(prezzoPacco)}</strong><span className="block text-sm text-pietrisco">Tariffa per un pacco fino a 2 kg, imballaggio incluso. Pagamento con bonifico. Per più copie dello stesso formato, chiedi un preventivo.</span></span>
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label><span className="label">Nome e cognome</span><input name="nome" className="input" autoComplete="name" maxLength={120} required /></label>
@@ -136,7 +160,7 @@ export default function FormPreordine() {
             <div className="flex justify-between gap-3"><dt>{consegna === "roma" ? "Consegna a Roma" : "Spedizione"}</dt><dd>{ordine.spedizione === null ? "Da preventivare" : ordine.spedizione === 0 ? "Gratis" : importo(ordine.spedizione)}</dd></div>
             <div className="flex justify-between gap-3 border-t border-accento/20 pt-2 font-display text-lg font-bold"><dt>Totale</dt><dd>{ordine.totale === null ? "Da concordare" : importo(ordine.totale)}</dd></div>
           </dl>
-          {preventivo && <p className="text-sm">Riceverai il costo di spedizione via email prima di decidere se confermare. La richiesta di preventivo non riserva copie.</p>}
+          {preventivo && <p className="text-sm">Riceverai il costo di spedizione via email. Aspetta il totale prima di confermare e pagare. La richiesta di preventivo non riserva copie.</p>}
           <p className="text-sm text-pietrisco">Usiamo i tuoi dati per gestire questa richiesta. <a href="/privacy" className="text-accento underline">Informativa privacy</a></p>
           <button type="submit" className="btn btn-accento w-full disabled:opacity-50" disabled={!ordine.subtotale || invio}>
             {invio ? "Invio in corso…" : preventivo ? "Chiedi un preventivo di spedizione" : "Conferma il preordine"}
