@@ -24,11 +24,14 @@ export function sameOrigin(req:Request){
   }catch{return false;}
 }
 export async function input(req:Request){ if(!sameOrigin(req)) throw new Error('ORIGIN'); if(Number(req.headers.get('content-length')||0)>20000) throw new Error('INPUT'); const raw=await req.text();if(raw.length>20000) throw new Error('INPUT'); return JSON.parse(raw); }
+export async function rateLimitKey(label: string, limit: number) {
+  const key = createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY!).update(label).digest('hex');
+  const { data, error } = await db().rpc('avvento_rate_limit', { p_key: key, p_limit: limit });
+  if (error || data !== true) throw new Error('RATE');
+}
 export async function rateLimit(req:Request,kind:string,limit=10){
   const ip=req.headers.get('x-vercel-forwarded-for')?.split(',')[0]||req.headers.get('x-forwarded-for')?.split(',')[0]||'local';
-  const key=createHmac('sha256',process.env.SUPABASE_SERVICE_ROLE_KEY!).update(`${kind}:${ip}`).digest('hex');
-  const {data,error}=await db().rpc('avvento_rate_limit',{p_key:key,p_limit:limit});
-  if(error||data!==true) throw new Error('RATE');
+  await rateLimitKey(`${kind}:${ip}`,limit);
 }
 const options={httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax' as const,path:'/api/avvento'};
 async function setSession(session:any){(await cookies()).set('avvento_access',session.access_token,{...options,maxAge:session.expires_in});(await cookies()).set('avvento_refresh',session.refresh_token,{...options,maxAge:60*60*24*30});}
