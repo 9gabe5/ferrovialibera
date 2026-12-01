@@ -2,7 +2,7 @@
 export async function exportDiplomaStory(name:string,completedAt:string){
  await document.fonts.ready;
  const load=(src:string)=>new Promise<HTMLImageElement>((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=src;});
- const [logo,scene]=await Promise.all([load('/avvento/logo-originale.png'),load('/avvento/2026/stazione.webp')]);
+ const [logo,scene]=await Promise.all([load('/immagini/logo-fvl.png'),load('/avvento/2026/stazione.webp')]);
  const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;const c=canvas.getContext('2d');if(!c)throw new Error('Immagine non disponibile.');
  c.fillStyle='#071d2c';c.fillRect(0,0,1080,1920);c.strokeStyle='#edc783';c.lineWidth=3;c.strokeRect(48,48,984,1824);
  const write=(text:string,y:number,size:number,color='#fffaf0',bold=false,width=870)=>{c.fillStyle=color;c.font=`${bold?'800':'400'} ${size}px "Bricolage Grotesque Variable", sans-serif`;c.textAlign='center';let line='';for(const word of text.split(' ')){const candidate=(line+' '+word).trim();if(c.measureText(candidate).width>width&&line){c.fillText(line,540,y);y+=size*1.3;line=word;}else line=candidate;}if(line)c.fillText(line,540,y);return y+size*1.3;};

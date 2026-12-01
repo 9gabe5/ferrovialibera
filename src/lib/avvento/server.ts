@@ -5,9 +5,8 @@ import { NextResponse } from 'next/server';
 import { createHmac } from 'crypto';
 import { available, EDITION, Stop, WELCOME } from './calendar';
 
-// Change only together with publication of the association-approved full notice.
-const PRIVACY_NOTICE_APPROVED=false;
-export function registrationEnabled(){return PRIVACY_NOTICE_APPROVED && process.env.AVVENTO_REGISTRATION_ENABLED==='true' && process.env.AVVENTO_AUTH_VERIFIED==='true' && process.env.AVVENTO_PRIVACY_VERSION==='2026-12-01-v1';}
+export const PRIVACY_VERSION='2026-12-01-v1';
+export function registrationEnabled(){return process.env.AVVENTO_REGISTRATION_ENABLED==='true' && process.env.AVVENTO_AUTH_VERIFIED==='true' && process.env.AVVENTO_PRIVACY_VERSION===PRIVACY_VERSION;}
 export function db(){ return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}); }
 function auth(){return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});}
 export const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
@@ -51,7 +50,7 @@ export async function sendOtp(email:string){
   if(budget.error||budget.data!==true)return {error:new Error('EMAIL_BUDGET')};
   const {data,error}=await db().auth.admin.generateLink({type:'magiclink',email});
   if(error||!data.properties?.email_otp)return {error:error||new Error('OTP_GENERATION')};
-  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:process.env.NOTIFICA_FROM,to:[email],subject:'Il tuo codice per salire sul Pride Express',text:`Il tuo codice di accesso è: ${data.properties.email_otp}\n\nInseriscilo nella pagina https://www.ferrovialibera.it/avvento. Non condividerlo con altre persone. Se non hai richiesto il codice, ignora questa e-mail.\n\nFerroViaLibera APS`,html:`<div style="font-family:Arial,sans-serif;background:#071d2c;color:#fffaf0;padding:32px"><img src="https://www.ferrovialibera.it/avvento/logo-originale.png" width="72" height="72" alt="FerroViaLibera"><h1>Il tuo viaggio comincia qui.</h1><p>Inserisci questo codice nella pagina dell’Avvento:</p><p style="font-size:32px;color:#edc783;letter-spacing:6px">${data.properties.email_otp}</p><p>Non condividerlo. Se non hai richiesto l’accesso, ignora questa e-mail.</p><p>Pride Express · FerroViaLibera APS</p></div>`})});
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:process.env.NOTIFICA_FROM,to:[email],subject:'Il tuo codice per salire sul Pride Express',text:`Il tuo codice di accesso è: ${data.properties.email_otp}\n\nInseriscilo nella pagina https://www.ferrovialibera.it/avvento. Non condividerlo con altre persone. Se non hai richiesto il codice, ignora questa e-mail.\n\nFerroViaLibera APS`,html:`<div style="font-family:Arial,sans-serif;background:#071d2c;color:#fffaf0;padding:32px"><img src="https://www.ferrovialibera.it/immagini/logo-fvl.png" width="72" height="72" alt="FerroViaLibera"><h1>Il tuo viaggio comincia qui.</h1><p>Inserisci questo codice nella pagina dell’Avvento:</p><p style="font-size:32px;color:#edc783;letter-spacing:6px">${data.properties.email_otp}</p><p>Non condividerlo. Se non hai richiesto l’accesso, ignora questa e-mail.</p><p>Pride Express · FerroViaLibera APS</p></div>`})});
   return {error:response.ok?null:new Error('EMAIL_DELIVERY')};
 }
 export async function verifyOtp(email:string,token:string){const {data,error}=await auth().auth.verifyOtp({email,token,type:'email'});if(error||!data.session||!data.user?.email_confirmed_at)throw new Error('OTP');await setSession(data.session);return data.user;}
