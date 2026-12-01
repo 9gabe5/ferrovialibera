@@ -18,3 +18,7 @@ Next.js 14 · Supabase · Tailwind CSS · Vercel
 3. Deploy automatico a ogni push su `main`
 
 ⚠️ Le chiavi NON vanno mai committate: questo repo è pubblico.
+
+## L’Avvento sui binari
+
+La [guida operativa](docs/avvento/GESTIONE.md) copre l’amministrazione delle fermate, l’attivazione dei biglietti e il riuso dell’edizione.

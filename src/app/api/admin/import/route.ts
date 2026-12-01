@@ -15,7 +15,7 @@ function notaConSocioDal(note: unknown, socioDal: unknown) {
 
 // Import massivo di soci da CSV (anni passati): righe già parse-ate dal client
 export async function POST(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { righe } = await req.json();
   if (!Array.isArray(righe) || righe.length === 0) {
     return NextResponse.json({ error: "Nessuna riga da importare" }, { status: 400 });

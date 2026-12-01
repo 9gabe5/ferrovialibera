@@ -9,6 +9,7 @@ const voci = [
   { href: "/progetti", label: "Progetti" },
   { href: "/eventi", label: "Eventi" },
   { href: "/negozio", label: "Negozio" },
+  { href: "/avvento", label: "🎄 Avvento" },
   { href: "/tessera", label: "Tessera" },
   { href: "/social", label: "Social" },
   { href: "/press", label: "Press" },
@@ -26,10 +27,10 @@ export default function Nav() {
       <nav className="max-w-6xl mx-auto px-4 flex items-center justify-between h-16 gap-3" aria-label="Principale">
         <Link href="/" className="flex items-center gap-2 font-marchio font-extrabold text-2xl text-accento tracking-tight whitespace-nowrap shrink-0" onClick={() => setAperto(false)}>
           <img src="/immagini/logo-fvl.png" alt="" width={40} height={40} className="shrink-0" />
-          <span className="hidden xl:inline">FerroViaLibera</span>
+          <span className="hidden 2xl:inline">FerroViaLibera</span>
         </Link>
 
-        <ul className="hidden lg:flex items-center gap-0 xl:gap-1">
+        <ul className="hidden xl:flex items-center gap-0 xl:gap-1">
           {voci.map((v) => (
             <li key={v.href}>
               <Link
@@ -47,7 +48,7 @@ export default function Nav() {
         </ul>
 
         <button
-          className="lg:hidden p-2"
+          className="xl:hidden p-2"
           aria-expanded={aperto}
           aria-label={aperto ? "Chiudi menu" : "Apri menu"}
           onClick={() => setAperto(!aperto)}
@@ -59,7 +60,7 @@ export default function Nav() {
       </nav>
 
       {aperto && (
-        <ul className="lg:hidden bg-white border-t border-gray-200 px-4 py-2">
+        <ul className="xl:hidden bg-white border-t border-gray-200 px-4 py-2">
           {voci.map((v) => (
             <li key={v.href}>
               <Link

@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/adminAuth";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -5,6 +6,7 @@ export const dynamic = "force-dynamic";
 
 // Diagnostica configurazione: non rivela mai le chiavi, solo presenza/forma.
 export async function GET() {
+  if (!process.env.ADMIN_PASSWORD?.trim() || !(await isAdmin())) return NextResponse.json({error:"Accesso riservato"},{status:401,headers:{"Cache-Control":"no-store"}});
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY || "";

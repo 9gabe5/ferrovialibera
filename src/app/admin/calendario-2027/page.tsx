@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 export const dynamic = "force-dynamic";
 
 export default async function AdminCalendario() {
-  if (!process.env.ADMIN_PASSWORD?.trim() || !isAdmin()) redirect("/admin");
+  if (!process.env.ADMIN_PASSWORD?.trim() || !(await isAdmin())) redirect("/admin");
 
   const db = supabaseAdmin();
   const [richieste, stock] = await Promise.all([

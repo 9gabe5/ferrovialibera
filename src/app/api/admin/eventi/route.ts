@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { isAdmin } from "@/lib/adminAuth";
 
 export async function GET() {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { data, error } = await supabaseAdmin()
     .from("eventi")
     .select("*, iscrizioni_eventi(count)")
@@ -13,7 +13,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const b = await req.json();
   if (!b.titolo || !b.data_inizio) {
     return NextResponse.json({ error: "Titolo e data sono obbligatori" }, { status: 400 });
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { id, ...campi } = await req.json();
   const { error } = await supabaseAdmin().from("eventi").update(campi).eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -43,7 +43,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { id } = await req.json();
   const { error } = await supabaseAdmin().from("eventi").delete().eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

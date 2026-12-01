@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { isAdmin } from "@/lib/adminAuth";
 
 export async function GET(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { searchParams } = new URL(req.url);
   const eventoId = searchParams.get("evento_id");
   let q = supabaseAdmin().from("iscrizioni_eventi").select("*").order("created_at", { ascending: false });

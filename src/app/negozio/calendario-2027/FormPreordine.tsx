@@ -25,7 +25,7 @@ export default function FormPreordine() {
   const [invio, setInvio] = useState(false);
   const [esito, setEsito] = useState<Conferma | null>(null);
   const conferma = useRef<HTMLDivElement>(null);
-  const tentativo = useRef<{ payload: string; id: string }>();
+  const tentativo = useRef<{ payload: string; id: string } | undefined>(undefined);
   const ordine = calcolaOrdine(quantita.a3, quantita.a5, consegna);
   const preventivo = ordine.modalita === "preventivo";
   const esaurito = stock?.a3 === 0 && stock?.a5 === 0;

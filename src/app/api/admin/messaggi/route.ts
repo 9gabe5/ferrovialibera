@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { isAdmin } from "@/lib/adminAuth";
 
 export async function GET() {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { data, error } = await supabaseAdmin()
     .from("messaggi")
     .select("*")
@@ -13,7 +13,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { id, letto } = await req.json();
   const { error } = await supabaseAdmin().from("messaggi").update({ letto }).eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

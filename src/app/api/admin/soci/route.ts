@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { isAdmin } from "@/lib/adminAuth";
 
 export async function GET() {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { data, error } = await supabaseAdmin()
     .from("soci")
     .select("*")
@@ -15,7 +15,7 @@ export async function GET() {
 const CAMPI_MODIFICABILI = ["nome","cognome","email","telefono","codice_fiscale","data_nascita","indirizzo","citta","cap","anno","tipo","metodo_pagamento","stato","note"];
 
 export async function POST(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const b = await req.json();
   if (!b.nome || !b.cognome) {
     return NextResponse.json({ error: "Nome e cognome sono obbligatori" }, { status: 400 });
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { id, ...resto } = await req.json();
   const upd: Record<string, unknown> = {};
   for (const c of CAMPI_MODIFICABILI) {
@@ -47,7 +47,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!isAdmin()) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   const { id } = await req.json();
   const { error } = await supabaseAdmin().from("soci").delete().eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

@@ -4,11 +4,12 @@ import FormIscrizione from "@/components/FormIscrizione";
 
 export const revalidate = 120;
 
-export default async function DettaglioEvento({ params }: { params: { id: string } }) {
+export default async function DettaglioEvento({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const { data: e } = await supabasePublic
     .from("eventi")
     .select("*")
-    .eq("id", params.id)
+    .eq("id", id)
     .eq("pubblicato", true)
     .single();
 

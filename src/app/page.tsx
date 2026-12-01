@@ -24,6 +24,12 @@ export default async function Home() {
 
   return (
     <>
+      <section className="bg-[#103d39] text-white" aria-label="Calendario dell’Avvento">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5">
+          <p className="font-display font-semibold">{new Date() >= new Date("2026-12-25T00:00:00+01:00") ? "Il Pride Express è arrivato a Natale. Recupera tutte le 24 fermate." : "Il treno dell’Avvento è partito! 24 fermate, 24 sorprese. Scopri quella di oggi."}</p>
+          <Link href="/avvento" className="rounded bg-[#edc783] px-5 py-3 font-bold text-[#103d39]">Apri il calendario</Link>
+        </div>
+      </section>
       <section className="bg-pastello" aria-labelledby="calendario-in-home">
         <div className="mx-auto grid max-w-6xl items-center gap-6 px-4 py-8 sm:grid-cols-[1fr_9rem] md:grid-cols-[1fr_13rem] md:gap-10 md:py-10">
           <div>

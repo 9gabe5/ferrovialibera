@@ -8,8 +8,9 @@ export function adminToken(): string {
   return createHmac("sha256", pw).update("ferrovialibera-admin").digest("hex");
 }
 
-export function isAdmin(): boolean {
-  const c = cookies().get(COOKIE);
+export async function isAdmin(): Promise<boolean> {
+  if (!process.env.ADMIN_PASSWORD?.trim()) return false;
+  const c = (await cookies()).get(COOKIE);
   return !!c && c.value === adminToken();
 }
 
