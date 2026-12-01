@@ -4,7 +4,18 @@ import { BADGES, Stop } from '@/lib/avvento/calendar';
 import Games from './Games';
 import { exportDiplomaStory, exportDiplomaPdf } from './diploma-export';
 
-export async function api(path:string,body?:unknown){const r=await fetch('/api/avvento'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Servizio momentaneamente non disponibile.');return d;}
+class AdventApiError extends Error {
+  constructor(message: string, readonly status: number, readonly opensAt?: string) { super(message); }
+}
+export async function api(path:string,body?:unknown){
+  const response=await fetch('/api/avvento'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new AdventApiError(data.error||'Servizio momentaneamente non disponibile.',response.status,data.opensAt);
+  return data;
+}
+function openingDate(date: string) {
+  return new Date(date).toLocaleDateString('it-IT',{timeZone:'Europe/Rome',day:'numeric',month:'long',year:'numeric'});
+}
 export async function share(title:string,day?:number){const url=`https://www.ferrovialibera.it/avvento${day?`?fermata=${day}`:''}`;if(navigator.share){try{await navigator.share({title,url});return 'Condivisione aperta.';}catch(e){if(e instanceof Error&&e.name==='AbortError')return '';}}try{await navigator.clipboard.writeText(url);return 'Collegamento copiato.';}catch{return `Copia questo collegamento: ${url}`;}}
 export async function download(node:HTMLElement|null,name:string){if(!node)return;await document.fonts.ready;const {toPng}=await import('html-to-image');const href=await toPng(node,{pixelRatio:3,cacheBust:false,filter:n=>!(n instanceof HTMLElement&&n.dataset.export==='exclude')});const a=document.createElement('a');a.href=href;a.download=name+'.png';a.click();}
 const Logo=()=> <img className="av-logo" src="/immagini/logo-fvl.png" alt="FerroViaLibera" width="84" height="84"/>;
@@ -12,15 +23,103 @@ export default function Advent({initial}:{initial:any}){
   const [data,setData]=useState(initial),[notice,setNotice]=useState(''),[content,setContent]=useState<Stop|null>(null),[busy,setBusy]=useState(false),[countdown,setCountdown]=useState(''),[authMode,setAuthMode]=useState(false),[sent,setSent]=useState(false),[email,setEmail]=useState(''),[code,setCode]=useState(''),[name,setName]=useState(''),[reminders,setReminders]=useState(false),[news,setNews]=useState(false),[privacyRead,setPrivacyRead]=useState(false),[celebrate,setCelebrate]=useState(''),[deleting,setDeleting]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null),ticket=useRef<HTMLDivElement>(null),diploma=useRef<HTMLDivElement>(null),anchor=useRef({server:Date.parse(initial.serverNow),local:0}),lastFocus=useRef<HTMLElement|null>(null);
   const p=data.profile;const visited:number[]=p?.visited||[];
-  async function refresh(){try{const d=await api('');setData(d);anchor.current={server:Date.parse(d.serverNow),local:performance.now()};}catch(e){setNotice((e as Error).message);}}
-  useEffect(()=>{anchor.current.local=performance.now();refresh();const id=setInterval(refresh,60000);const vis=()=>{if(document.visibilityState==='visible')refresh();};document.addEventListener('visibilitychange',vis);const day=Number(new URLSearchParams(location.search).get('fermata'));if(day>=1&&day<=24)openStop(day);return()=>{clearInterval(id);document.removeEventListener('visibilitychange',vis);};},[]);
+  const [requestedStop,setRequestedStop]=useState<number|null>(null);
+  const pendingStop=useRef<number|null>(null);
+  const ticketHeading=useRef<HTMLHeadingElement>(null);
+  function updateStatus(next:any){
+    setData(next);
+    anchor.current={server:Date.parse(next.serverNow),local:performance.now()};
+  }
+  async function refresh(){
+    try{const next=await api('');updateStatus(next);return next;}
+    catch(e){setNotice((e as Error).message);return null;}
+  }
+  useEffect(()=>{
+    anchor.current.local=performance.now();
+    const day=Number(new URLSearchParams(location.search).get('fermata'));
+    const hasStop=Number.isInteger(day)&&day>=1&&day<=24;
+    refresh().then(next=>{if(hasStop)void openStop(day,next||initial);});
+    const id=setInterval(refresh,60000);
+    const vis=()=>{if(document.visibilityState==='visible')void refresh();};
+    document.addEventListener('visibilitychange',vis);
+    return()=>{clearInterval(id);document.removeEventListener('visibilitychange',vis);};
+  },[]);
   useEffect(()=>{if(!data.nextUnlock){setCountdown('Tutte le fermate sono arrivate. Buon Natale!');return;}const tick=()=>{const left=Date.parse(data.nextUnlock)-anchor.current.server-(performance.now()-anchor.current.local);if(left<=0){setCountdown('La prossima fermata sta aprendo…');return;}const s=Math.floor(left/1000);setCountdown(`${String(Math.floor(s/3600)).padStart(2,'0')} : ${String(Math.floor(s/60)%60).padStart(2,'0')} : ${String(s%60).padStart(2,'0')}`);};tick();const id=setInterval(tick,1000);return()=>clearInterval(id);},[data.nextUnlock]);
   useEffect(()=>{if(!data.nextUnlock)return;const remaining=Date.parse(data.nextUnlock)-anchor.current.server-(performance.now()-anchor.current.local);const timer=setTimeout(refresh,Math.max(500,Math.min(remaining+500,86400000)));return()=>clearTimeout(timer);},[data.nextUnlock]);
   useEffect(()=>{if(content&&!dialog.current?.open)dialog.current?.showModal();},[content]);
-  async function openStop(day:number){setNotice('');setBusy(true);lastFocus.current=document.activeElement as HTMLElement;try{const d=await api(`/fermate/${day}`);setContent(d.content);history.replaceState(null,'',`?fermata=${day}`);if(data.authenticated&&p){const saved=await api(`/fermate/${day}`,{});const badge=BADGES.find(b=>b.count>visited.length&&b.count<=saved.profile.visited.length);if(badge)setCelebrate(badge.title);setData((old:any)=>({...old,profile:saved.profile}));}}catch(e){const info=data.days.find((d:any)=>d.day===day);setNotice((e as Error).message+(info&&!info.available?` Apre il ${new Date(info.opensAt).toLocaleDateString('it-IT',{timeZone:'Europe/Rome',day:'numeric',month:'long',year:'numeric'})} alle 00:00 (ora italiana).`:''));}finally{setBusy(false);}}
+  useEffect(()=>{
+    const day=pendingStop.current;
+    if(p&&day!==null){
+      pendingStop.current=null;
+      setRequestedStop(null);
+      void openStop(day);
+    }
+  },[p?.ticket_id]);
+  function askForTicket(day:number){
+    pendingStop.current=day;
+    setRequestedStop(day);
+    history.replaceState(null,'',`?fermata=${day}#biglietto`);
+    ticketHeading.current?.focus();
+  }
+  async function openStop(day:number,current=data){
+    setNotice('');
+    if(!current.profile){askForTicket(day);return;}
+    setBusy(true);
+    lastFocus.current=document.getElementById(`av-door-${day}`);
+    try{
+      const stop=await api(`/fermate/${day}`);
+      setContent(stop.content);
+      history.replaceState(null,'',`?fermata=${day}`);
+      const saved=await api(`/fermate/${day}`,{});
+      const previousCount=current.profile.visited.length;
+      const badge=BADGES.find(b=>b.count>previousCount&&b.count<=saved.profile.visited.length);
+      if(badge)setCelebrate(badge.title);
+      setData((old:any)=>({...old,profile:saved.profile}));
+    }catch(error){
+      if(error instanceof AdventApiError&&error.status===401){
+        dialog.current?.close();
+        setContent(null);
+        await refresh();
+        askForTicket(day);
+        return;
+      }
+      const opensAt=error instanceof AdventApiError?error.opensAt:undefined;
+      setNotice((error as Error).message+(opensAt?` Apre il ${openingDate(opensAt)} alle 00:00 (ora italiana).`:''));
+      if(opensAt)document.getElementById('av-notice')?.focus();
+    }finally{setBusy(false);}
+  }
   function close(){dialog.current?.close();setContent(null);history.replaceState(null,'','/avvento');lastFocus.current?.focus();}
   async function action(fn:()=>Promise<any>){setBusy(true);setNotice('');try{await fn();}catch(e){setNotice((e as Error).message);}finally{setBusy(false);}}
-  async function saveProfile(){await api('/profilo',{name,reminders,news,privacyRead});await refresh();setNotice('Il tuo biglietto è pronto. Buon viaggio!');}
+  async function continueWithTicket(next:any,message:string){
+    updateStatus(next);
+    const day=pendingStop.current;
+    pendingStop.current=null;
+    setRequestedStop(null);
+    if(day!==null){await openStop(day,next);return;}
+    setNotice(message);
+  }
+  async function saveProfile(){
+    await api('/profilo',{name,reminders,news,privacyRead});
+    await continueWithTicket(await api(''),'Il tuo biglietto è pronto. Buon viaggio!');
+  }
+  async function submitTicket(){
+    if(data.authenticated){await saveProfile();return;}
+    if(!sent){
+      await api('/auth',{action:'send',email});
+      setSent(true);
+      setNotice('Ti abbiamo inviato un codice. Controlla anche la cartella spam.');
+      return;
+    }
+    await api('/auth',{action:'verify',email,code});
+    setSent(false);
+    setCode('');
+    const next=await api('');
+    if(next.profile){await continueWithTicket(next,'Biglietto recuperato. Buon viaggio!');return;}
+    updateStatus(next);
+    if(!authMode){await saveProfile();return;}
+    setNotice('Scegli il nome sul biglietto per completare il profilo.');
+  }
+  const requestedInfo=data.days.find((day:any)=>day.day===requestedStop);
   return <div className="av-app">
     <a className="av-skip" href="#fermate">Vai alle 24 fermate</a>
     <section className="av-hero" aria-labelledby="av-title">
@@ -31,10 +130,10 @@ export default function Advent({initial}:{initial:any}){
     </section>
     <div className="av-container">
       <section id="biglietto" className="av-welcome">
-        <div><p className="av-eyebrow">Il tuo posto è qui</p><h2>{p?`Bentornato, ${p.name}!`:'Il tuo viaggio verso Natale comincia qui.'}</h2><p>{p?'Il tuo viaggio verso Natale continua. Ogni fermata ti aspetta, anche se arrivi qualche giorno dopo.':'Sali a bordo del Pride Express! Ti aspettano 24 fermate tra treni, curiosità, giochi, diritti e sorprese. Ottieni il tuo biglietto gratuito e vivi insieme a noi il viaggio verso Natale.'}</p><p className="av-muted">Non serve conoscere tutte le locomotive. Basta la voglia di viaggiare insieme.</p></div>
+        <div><p className="av-eyebrow">Il tuo posto è qui</p><h2 ref={ticketHeading} tabIndex={-1}>{p?`Bentornato, ${p.name}!`:'Il tuo viaggio verso Natale comincia qui.'}</h2>{!p&&requestedInfo&&<p role="status">Per aprire la fermata {requestedInfo.day}, ottieni o recupera il tuo biglietto gratuito.{!requestedInfo.available&&` La casella apre il ${openingDate(requestedInfo.opensAt)} alle 00:00 (ora italiana).`}</p>}<p>{p?'Il tuo viaggio verso Natale continua. Ogni fermata ti aspetta, anche se arrivi qualche giorno dopo.':'Sali a bordo del Pride Express! Ti aspettano 24 fermate tra treni, curiosità, giochi, diritti e sorprese. Ottieni il tuo biglietto gratuito e vivi insieme a noi il viaggio verso Natale.'}</p><p className="av-muted">Non serve conoscere tutte le locomotive. Basta la voglia di viaggiare insieme.</p></div>
         <div className="av-ticket-wrap">
           <div className="av-ticket" ref={ticket}><div className="av-ticket-head"><div><p className="av-eyebrow">Titolo di viaggio · Natale 2026</p><h3>Pride Express</h3></div><Logo/></div><div className="av-ticket-name">{p?.name||'Un posto per te'}</div><div className="av-ticket-details"><div><small>PARTENZA</small><strong>1 dicembre 2026</strong></div><div><small>DESTINAZIONE</small><strong>Natale 2026</strong></div><div><small>CLASSE</small><strong>Pride Express</strong></div><div><small>FERMATE / PREZZO</small><strong>24 / Gratuito</strong></div></div><div className="av-ticket-bottom"><div><div className="av-barcode" aria-hidden="true"/><small>{p?.ticket_id||'IL TUO BIGLIETTO TI ASPETTA'}</small></div><span>Un viaggio in cui<br/>nessuno resta a terra.</span></div><p className="av-ticket-url">ferrovialibera.it/avvento</p></div>
-          {p?<button className="av-button" onClick={()=>action(()=>download(ticket.current,'pride-express-biglietto'))}>Scarica il tuo biglietto</button>:!data.registrationEnabled?<div className="av-launch-note"><strong>Le fermate sono aperte a tutti.</strong><p>I biglietti personali sono in preparazione. Intanto puoi aprire la sorpresa di oggi, senza lasciare nome o e-mail.</p><a href="#fermate">Esplora il calendario</a></div>:<form className="av-form" onSubmit={e=>{e.preventDefault();action(async()=>{if(data.authenticated){await saveProfile();return;}if(sent){await api('/auth',{action:'verify',email,code});const d=await api('');setData(d);if(!d.profile&&!authMode)await saveProfile();else if(!d.profile)setNotice('Scegli il nome sul biglietto per completare il profilo.');}else{await api('/auth',{action:'send',email});setSent(true);setNotice('Ti abbiamo inviato un codice. Controlla anche la cartella spam.');}});}}>
+          {p?<button className="av-button" onClick={()=>action(()=>download(ticket.current,'pride-express-biglietto'))}>Scarica il tuo biglietto</button>:!data.registrationEnabled?<div className="av-launch-note"><strong>Biglietti momentaneamente indisponibili.</strong><p>Puoi consultare il tabellone. Per aprire le fermate, torna quando sarà possibile ottenere o recuperare il tuo biglietto.</p><a href="#fermate">Vedi il tabellone</a></div>:<form className="av-form" onSubmit={e=>{e.preventDefault();void action(submitTicket);}}>
             {(!authMode||data.authenticated)&&<label>Nome sul biglietto<input autoComplete="given-name" maxLength={60} required value={name} onChange={e=>setName(e.target.value)}/></label>}
             {!data.authenticated&&<label>Indirizzo e-mail<input autoComplete="email" type="email" maxLength={254} required value={email} onChange={e=>setEmail(e.target.value)} readOnly={sent}/></label>}
             {!data.authenticated&&<p className="av-small av-muted">Usiamo l’indirizzo per verificare l’accesso. <a href="/avvento/privacy" target="_blank" rel="noreferrer">Informativa privacy</a>.</p>}
@@ -44,11 +143,11 @@ export default function Advent({initial}:{initial:any}){
           </form>}
         </div>
       </section>
-      <div className="av-notice" role="status" aria-live="polite">{busy?'Un momento, il capotreno è al lavoro…':notice}</div>
+      <div id="av-notice" tabIndex={-1} className="av-notice" role="status" aria-live="polite">{busy?'Un momento, il capotreno è al lavoro…':notice}</div>
       {celebrate&&<div className="av-celebrate" role="status"><span aria-hidden="true">✦</span> Nuovo badge: <strong>{celebrate}</strong><button onClick={()=>setCelebrate('')} aria-label="Chiudi annuncio badge">×</button></div>}
       <section id="fermate" className="av-calendar" aria-labelledby="av-stops"><div className="av-section-top"><div><p className="av-eyebrow">Dal 1° al 24 dicembre</p><h2 id="av-stops">Una finestra,<br/>una sorpresa.</h2></div><div className="av-countdown"><span>{data.nextUnlock?'PROSSIMA FERMATA TRA':'DESTINAZIONE RAGGIUNTA'}</span><strong aria-live="off">{countdown}</strong><small>Ogni giorno alle 00:00 · ora italiana</small></div></div>
-        <p className="av-muted">Scegli una casella aperta e scopri dove ci porta il viaggio.</p>
-        <div className="av-grid">{data.days.map((d:any)=><button key={d.day} className={`av-door ${d.available?'available':'locked'} ${d.today?'today':''} ${visited.includes(d.day)?'visited':''}`} onClick={()=>openStop(d.day)} disabled={busy} aria-label={`Fermata ${d.day}, ${visited.includes(d.day)?'già visitata':d.available?'disponibile':`apre il ${d.day} dicembre alle 00:00`}${d.today?', oggi':''}`}><span className="av-door-top">{d.today?'OGGI':visited.includes(d.day)?'VISITATA':d.available?'SALI A BORDO':'DICEMBRE'}</span><span className="av-number">{String(d.day).padStart(2,'0')}</span><span className="av-door-bottom">{visited.includes(d.day)?'✓':d.available?'Apri':<svg width="14" height="16" viewBox="0 0 16 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="8" width="10" height="8" rx="2"/><path d="M5 8V5a3 3 0 016 0v3"/></svg>}{p?.games?.some((g:any)=>g.day===d.day&&g.completed)?' · Gioco completato':''}</span></button>)}</div>
+        <p className="av-muted">{p?'Scegli una casella disponibile e scopri dove ci porta il viaggio.':'Scegli una fermata per ottenere o recuperare il biglietto gratuito.'}</p>
+        <div className="av-grid">{data.days.map((d:any)=><button key={d.day} id={`av-door-${d.day}`} className={`av-door ${d.available?'available':'locked'} ${d.today?'today':''} ${visited.includes(d.day)?'visited':''}`} onClick={()=>openStop(d.day)} disabled={busy} aria-label={`Fermata ${d.day}, ${visited.includes(d.day)?'già visitata':d.available?'disponibile':`apre il ${d.day} dicembre alle 00:00`}${d.today?', oggi':''}`}><span className="av-door-top">{d.today?'OGGI':visited.includes(d.day)?'VISITATA':d.available?'SALI A BORDO':'DICEMBRE'}</span><span className="av-number">{String(d.day).padStart(2,'0')}</span><span className="av-door-bottom">{visited.includes(d.day)?'✓':d.available?(p?'Apri':'Con biglietto'):<svg width="14" height="16" viewBox="0 0 16 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="8" width="10" height="8" rx="2"/><path d="M5 8V5a3 3 0 016 0v3"/></svg>}{p?.games?.some((g:any)=>g.day===d.day&&g.completed)?' · Gioco completato':''}</span></button>)}</div>
         <p className="av-small av-center">Le fermate precedenti restano aperte. Qui nessuno perde il treno.</p>
       </section>
       <section id="viaggio" className="av-profile" aria-labelledby="viaggio-title"><div className="av-section-top"><div><p className="av-eyebrow">Il viaggio conta, ogni fermata anche</p><h2 id="viaggio-title">Piccole conquiste.<br/>Grandi sorrisi.</h2></div>{p&&<strong>Hai visitato {visited.length} fermate su 24.</strong>}</div>

@@ -27,13 +27,6 @@ export function wordFeedback(guess:string, solution:string) {
   return result;
 }
 export type Stop = {day:number;title:string;category:string;teaser:string;paragraphs:string[];sources:{title:string;url:string}[];ready:boolean;game?:any;images?:{key:string;alt:string}[];imageCredits?:any[];cta?:{label:string;url:string};share?:any;eventGallery?:any};
-export const WELCOME:Stop={day:1,title:'Si parte!',category:'Benvenuto a bordo',teaser:'C’è un posto anche per te.',ready:true,sources:[],paragraphs:[
-  'Ogni viaggio comincia con una partenza. Il nostro parte oggi e ci accompagnerà fino a Natale, attraverso 24 fermate dedicate a ciò che amiamo: le ferrovie, le persone e la libertà di essere noi stessi.',
-  'Benvenuti sul Pride Express di FerroViaLibera APS. Qui si incontrano chi conosce ogni rotabile e chi ama semplicemente guardare il paesaggio dal finestrino. Non serve essere ferrovieri, soci o persone LGBTQIA+: questo viaggio è aperto a tutti.',
-  'Ogni giorno, a mezzanotte italiana, si apre una nuova fermata. Ci saranno storie, giochi, curiosità e piccoli regali digitali. Hai saltato un giorno? Le fermate precedenti ti aspettano: ognuno viaggia con il proprio ritmo.',
-  'Il primo gesto è semplice: manda questo calendario a una persona con cui vorresti condividere il viaggio. A bordo c’è posto. Nessuno resta a terra. Buon Avvento da FerroViaLibera APS!',
-]};
-
 export function publicStop(content:Stop){
   const safe:Stop={day:content.day,title:content.title,category:content.category,teaser:content.teaser,paragraphs:content.paragraphs,sources:content.sources,ready:true,images:content.images,imageCredits:content.imageCredits,cta:content.cta,share:content.share,eventGallery:content.eventGallery};
   if(!content.game)return safe;

@@ -1,6 +1,6 @@
 # L’Avvento sui binari 2026
 
-La pagina `/avvento` usa il sito Next.js esistente. I testi delle 24 fermate e le soluzioni dei giochi vivono in Supabase. Il browser riceve una fermata dopo le 00:00 in Europe/Rome. Le API rispondono senza cache e controllano data e autorizzazioni prima di leggere il contenuto. Le sole immagini pubbliche dell’iniziativa sono il marchio originale e l’illustrazione della pagina.
+La pagina `/avvento` usa il sito Next.js esistente. I testi delle 24 fermate e le soluzioni dei giochi vivono in Supabase. Il browser riceve i contenuti di una fermata dopo le 00:00 in Europe/Rome e solo con un biglietto valido per l’edizione. Il tabellone e il conto alla rovescia sono visibili senza biglietto. Le API rispondono senza cache e controllano data e autorizzazioni prima di leggere il contenuto. Le sole immagini pubbliche dell’iniziativa sono il marchio originale e l’illustrazione della pagina.
 
 ## Gestire le fermate
 

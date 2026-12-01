@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { createHmac } from 'crypto';
-import { available, EDITION, Stop, WELCOME } from './calendar';
+import { available, EDITION, Stop } from './calendar';
 
 export const PRIVACY_VERSION='2026-12-01-v1';
 export function registrationEnabled(){return process.env.AVVENTO_REGISTRATION_ENABLED==='true' && process.env.AVVENTO_AUTH_VERIFIED==='true' && process.env.AVVENTO_PRIVACY_VERSION===PRIVACY_VERSION;}
@@ -44,6 +44,15 @@ export async function user(){
   if(refresh){const {data,error}=await client.auth.refreshSession({refresh_token:refresh});if(!error&&data.session&&data.user?.email_confirmed_at){await setSession(data.session);return data.user;}}
   return null;
 }
+// A verified mailbox alone does not grant access: the edition must have issued a ticket.
+export async function ticketOwner() {
+  const account = await user();
+  if (!account) return null;
+  const { data, error } = await db().from('avvento_participants').select('ticket_id')
+    .eq('user_id', account.id).eq('edition', EDITION).maybeSingle();
+  if (error) throw new Error('DATABASE');
+  return data?.ticket_id ? account.id : null;
+}
 export async function sendOtp(email:string){
   // Supabase creates and verifies the one-time code; Resend is the existing mail transport.
   if(!process.env.RESEND_API_KEY||!process.env.NOTIFICA_FROM)return {error:new Error('EMAIL_CONFIG')};
@@ -59,9 +68,8 @@ export async function sendOtp(email:string){
 export async function verifyOtp(email:string,token:string){const {data,error}=await auth().auth.verifyOtp({email,token,type:'email'});if(error||!data.session||!data.user?.email_confirmed_at)throw new Error('OTP');await setSession(data.session);return data.user;}
 export async function stop(day:number,preview=false):Promise<Stop|null>{
   if(!preview&&!available(day,new Date()))return null;
-  if(day===1&&!process.env.SUPABASE_SERVICE_ROLE_KEY)return WELCOME;
   const {data,error}=await db().from('avvento_content').select('content,ready').eq('edition',EDITION).eq('day',day).maybeSingle();
-  if(error||!data)return day===1?WELCOME:null;
+  if(error||!data)return null;
   return preview||data.ready?data.content: null;
 }
 export { publicStop } from './calendar';

@@ -1,9 +1,10 @@
 import { available, EDITION } from '@/lib/avvento/calendar';
-import { db, json, stop } from '@/lib/avvento/server';
+import { db, json, stop, ticketOwner } from '@/lib/avvento/server';
 export const dynamic='force-dynamic';
 export async function GET(_:Request,{params:paramsPromise}:{params:Promise<{day:string;key:string}>}){try{
   const params=await paramsPromise;
   const day=Number(params.day);if(!available(day,new Date()))return json({error:'Fermata chiusa.'},423);
+  if(!await ticketOwner())return json({error:'Per aprire questa risorsa serve il tuo biglietto.'},401);
   if(!/^[a-z0-9-]{1,60}$/.test(params.key)||!await stop(day))return json({error:'Risorsa non disponibile.'},404);
   const d=db();const {data,error}=await d.from('avvento_assets').select('path,mime').eq('edition',EDITION).eq('day',day).eq('key',params.key).single();
   if(error)throw error;
