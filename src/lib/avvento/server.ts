@@ -11,7 +11,19 @@ export function registrationEnabled(){return PRIVACY_NOTICE_APPROVED && process.
 export function db(){ return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}); }
 function auth(){return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});}
 export const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
-export function sameOrigin(req:Request){const origin=req.headers.get('origin');return !!origin && origin===new URL(req.url).origin;}
+export function sameOrigin(req:Request){
+  const origin=req.headers.get('origin');
+  if(!origin)return false;
+  try{
+    const source=new URL(origin),target=new URL(req.url);
+    if(source.origin!==origin)return false;
+    if(process.env.VERCEL&&source.protocol!=='https:')return false;
+    // Next.js can normalize a loopback request URL to localhost.
+    const host=req.headers.get('host')?.toLowerCase();
+    const scheme=process.env.VERCEL?'https:':target.protocol;
+    return source.protocol===scheme&&(source.host===target.host||source.host===host);
+  }catch{return false;}
+}
 export async function input(req:Request){ if(!sameOrigin(req)) throw new Error('ORIGIN'); if(Number(req.headers.get('content-length')||0)>20000) throw new Error('INPUT'); const raw=await req.text();if(raw.length>20000) throw new Error('INPUT'); return JSON.parse(raw); }
 export async function rateLimit(req:Request,kind:string,limit=10){
   const ip=req.headers.get('x-vercel-forwarded-for')?.split(',')[0]||req.headers.get('x-forwarded-for')?.split(',')[0]||'local';
