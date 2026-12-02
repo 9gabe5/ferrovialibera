@@ -1,13 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ANNO_TESSERAMENTO } from "@/app/tesseramento/anno";
+import Soci from "./Soci";
+import { dataRichiesta, normalizza, raggruppaSoci, statoRichiesta, type Socio } from "./datiSoci";
 
-type Socio = {
-  id: string; created_at: string; tipo: string; anno: number;
-  nome: string; cognome: string; email: string; telefono: string | null;
-  codice_fiscale: string | null; data_nascita: string | null;
-  indirizzo: string | null; citta: string | null; cap: string | null;
-  metodo_pagamento: string | null; stato: string; note: string | null;
-};
 type Evento = {
   id: string; titolo: string; descrizione: string | null;
   data_inizio: string; data_fine: string | null; luogo: string | null;
@@ -21,7 +17,11 @@ type Messaggio = { id: string; created_at: string; nome: string | null; email: s
 function scaricaCsv(nome: string, righe: Record<string, unknown>[]) {
   if (righe.length === 0) return;
   const chiavi = Object.keys(righe[0]);
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const esc = (valore: unknown) => {
+    const testo = String(valore ?? "");
+    const cella = /^[\s]*[=+@-]|^[\t\r\n]/.test(testo) ? "'" + testo : testo;
+    return `"${cella.replace(/"/g, '""')}"`;
+  };
   const csv = [chiavi.join(";"), ...righe.map((r) => chiavi.map((k) => esc(r[k])).join(";"))].join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -48,7 +48,6 @@ export default function Admin() {
   const [mostraFormPress, setMostraFormPress] = useState(false);
   const [social, setSocial] = useState<{ id: string; url: string; ordine: number }[]>([]);
   const [nuovoUrl, setNuovoUrl] = useState("");
-  const [fSocio, setFSocio] = useState("tutti");
   const [csvTesto, setCsvTesto] = useState("");
   const [esitoImport, setEsitoImport] = useState("");
 
@@ -59,13 +58,16 @@ export default function Admin() {
   const [eventoAperto, setEventoAperto] = useState<string | null>(null);
   const [mostraFormEvento, setMostraFormEvento] = useState(false);
   const [fTesto, setFTesto] = useState("");
-  const [fAnno, setFAnno] = useState("tutti");
+  const [fAnno, setFAnno] = useState(String(ANNO_TESSERAMENTO));
+  const [fTipo, setFTipo] = useState("tutti");
+  const [fDal, setFDal] = useState("");
+  const [fAl, setFAl] = useState("");
+  const [richiestaId, setRichiestaId] = useState<string | null>(null);
+  const [statoInCorso, setStatoInCorso] = useState<string | null>(null);
   const [fStato, setFStato] = useState("tutti");
   const [fMetodo, setFMetodo] = useState("tutti");
   const [modificaId, setModificaId] = useState<string | null>(null);
   const [mostraFormSocio, setMostraFormSocio] = useState(false);
-  const [fAnnoP, setFAnnoP] = useState("tutti");
-  const [fOrdine, setFOrdine] = useState("cognome");
 
   async function leggiJson(res: Response, nome: string) {
     let json: any = null;
@@ -126,8 +128,17 @@ export default function Admin() {
   }
 
   async function aggiornaSocio(id: string, stato: string) {
-    await fetch("/api/admin/soci", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, stato }) });
-    setSoci((p) => p.map((s) => (s.id === id ? { ...s, stato } : s)));
+    setStatoInCorso(id);
+    setErroreDati("");
+    try {
+      const res = await fetch("/api/admin/soci", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, stato }) });
+      await leggiJson(res, "Aggiornamento richiesta");
+      setSoci((precedenti) => precedenti.map((socio) => socio.id === id ? { ...socio, stato } : socio));
+    } catch (errore) {
+      setErroreDati(errore instanceof Error ? errore.message : "Impossibile aggiornare la richiesta.");
+    } finally {
+      setStatoInCorso(null);
+    }
   }
 
   async function salvaModifica(ev: React.FormEvent<HTMLFormElement>, id: string) {
@@ -297,11 +308,17 @@ export default function Admin() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10">
-      <h1 className="font-display font-black text-3xl text-accento mb-6">Cabina di guida</h1>
+      <header className="mb-5 rounded-3xl border border-gray-200 bg-[image:var(--section-gradient)] px-5 py-5 sm:px-7">
+        <h1 className="font-display font-black text-3xl text-accento">Cabina di guida</h1>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a href="/admin/avvento" className="btn btn-bordo text-xs">Avvento 2026</a>
+          <a href="/admin/calendario-2027" className="btn btn-bordo text-xs">Preordini calendario</a>
+        </div>
+      </header>
 
       {erroreDati && (
         <div className="border-2 border-segnale bg-white p-4 mb-6 text-sm">
-          <p className="font-display font-bold text-segnale">Qualcosa non sta caricando</p>
+          <p className="font-display font-bold text-segnale">Operazione da riprovare</p>
           <p className="text-pietrisco mt-1">{erroreDati}</p>
           <button className="btn btn-bordo text-xs mt-3" onClick={() => carica()} disabled={caricamento}>
             Riprova
@@ -309,10 +326,7 @@ export default function Admin() {
         </div>
       )}
 
-      <a href="/admin/avvento" className="btn btn-bordo mb-4 mr-3 text-xs">Avvento 2026</a>
-      <a href="/admin/calendario-2027" className="btn btn-bordo mb-4 text-xs">Preordini calendario</a>
-
-      <div className="flex gap-2 mb-8 flex-wrap">
+      <nav aria-label="Sezioni della Cabina di guida" className="flex gap-2 mb-6 flex-wrap">
         {([
           ["persone", "Soci"],
           ["soci", `Richieste ${inAttesa ? `(${inAttesa})` : ""}`],
@@ -324,138 +338,54 @@ export default function Admin() {
         ] as const).map(([t, label]) => (
           <button
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => { setTab(t); setRichiestaId(null); }}
+            aria-current={tab === t ? "page" : undefined}
             className={`btn text-xs ${tab === t ? "btn-accento" : "btn-bordo"}`}
           >
             {label}
           </button>
         ))}
+      </nav>
+
+      <div hidden={tab !== "persone"}>
+        <Soci soci={soci} esporta={scaricaCsv}
+          apriRichieste={() => { setRichiestaId(null); setTab("soci"); window.scrollTo(0, 0); }}
+          apriRichiesta={(id) => { setRichiestaId(id); setTab("soci"); window.scrollTo(0, 0); }} />
       </div>
 
-      {tab === "persone" && (() => {
-        const annoCorrente = new Date().getFullYear();
-        const mappa = new Map<string, { chiave: string; righe: Socio[] }>();
-        for (const r of soci) {
-          if (r.stato === "respinto") continue;
-          const chiave = (r.codice_fiscale || r.email || `${r.nome}-${r.cognome}`).toLowerCase();
-          if (!mappa.has(chiave)) mappa.set(chiave, { chiave, righe: [] });
-          mappa.get(chiave)!.righe.push(r);
-        }
-        const dataIscrizione = (r: Socio) => {
-          const m = (r.note || "").match(/(?:socio dal|pagato)\s+(\d{4}-\d{2}-\d{2})/i);
-          return m ? m[1] : testo(r.created_at).slice(0, 10);
-        };
-        const persone = Array.from(mappa.values()).map(({ chiave, righe }) => {
-          const ordinate = [...righe].sort((a, b) => a.anno - b.anno || dataIscrizione(a).localeCompare(dataIscrizione(b)));
-          const recente = [...righe].sort((a, b) => b.anno - a.anno)[0];
-          const inRegola = righe.some((r) => r.anno === annoCorrente && r.stato === "approvato");
-          const anni = Array.from(new Set(righe.filter((r) => r.stato === "approvato").map((r) => r.anno))).sort();
-          return { chiave, recente, inRegola, anni, da: dataIscrizione(ordinate[0]) };
-        }).sort((a, b) => `${testo(a.recente.cognome)} ${testo(a.recente.nome)}`.localeCompare(`${testo(b.recente.cognome)} ${testo(b.recente.nome)}`));
-
-        const filtrate = persone.filter((p) => {
-          if (fAnnoP !== "tutti" && !p.anni.includes(Number(fAnnoP))) return false;
-          if (fSocio === "soci" && !p.inRegola) return false;
-          if (fSocio === "non_soci" && p.inRegola) return false;
-          if (fTesto) {
-            const t = fTesto.toLowerCase();
-            const r = p.recente;
-            const blob = `${testo(r.nome)} ${testo(r.cognome)} ${testo(r.email)} ${r.codice_fiscale ?? ""} ${r.citta ?? ""} ${r.telefono ?? ""}`.toLowerCase();
-            if (!blob.includes(t)) return false;
-          }
-          return true;
-        });
-        const ordinata = [...filtrate].sort((a, b) => {
-          const ra = a.recente, rb = b.recente;
-          if (fOrdine === "nome") return `${testo(ra.nome)} ${testo(ra.cognome)}`.localeCompare(`${testo(rb.nome)} ${testo(rb.cognome)}`);
-          if (fOrdine === "citta") return testo(ra.citta || "zzz").localeCompare(testo(rb.citta || "zzz"));
-          if (fOrdine === "data") return a.da.localeCompare(b.da); // prima iscrizione, dal più vecchio
-          return `${testo(ra.cognome)} ${testo(ra.nome)}`.localeCompare(`${testo(rb.cognome)} ${testo(rb.nome)}`); // cognome (default)
-        });
-        const anniDisponibili = Array.from(new Set([2023, 2024, 2025, annoCorrente, ...soci.map((s) => s.anno)])).sort((a, b) => b - a);
-
-        const dataIt = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
-
-        return (
-          <section>
-            <div className="grid gap-2 sm:grid-cols-2 mb-4">
-              <input className="input sm:col-span-2" placeholder="🔎 Cerca nome, email, CF, città…" value={fTesto} onChange={(e) => setFTesto(e.target.value)} />
-              <select className="input" value={fOrdine} onChange={(e) => setFOrdine(e.target.value)} aria-label="Ordina per">
-                <option value="cognome">Ordina per cognome</option>
-                <option value="nome">Ordina per nome</option>
-                <option value="data">Ordina per data di tesseramento</option>
-                <option value="citta">Ordina per città</option>
-              </select>
-              <div className="grid grid-cols-2 gap-2">
-                <select className="input" value={fAnnoP} onChange={(e) => setFAnnoP(e.target.value)} aria-label="Filtra per anno">
-                  <option value="tutti">Tutti gli anni</option>
-                  {anniDisponibili.map((a) => <option key={a} value={String(a)}>Soci {a}</option>)}
-                </select>
-                <select className="input" value={fSocio} onChange={(e) => setFSocio(e.target.value)} aria-label="Filtra soci">
-                  <option value="tutti">In regola e non</option>
-                  <option value="soci">Solo soci {annoCorrente}</option>
-                  <option value="non_soci">Solo non soci</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
-              <p className="text-pietrisco text-sm">
-                {filtrate.length} persone · <span className="text-green-700 font-semibold">{persone.filter((p) => p.inRegola).length} soci in regola {annoCorrente}</span> · {persone.filter((p) => !p.inRegola).length} non soci
-              </p>
-              <button className="btn btn-bordo text-xs" onClick={() => scaricaCsv("anagrafica-soci.csv", filtrate.map((p) => ({
-                socio_in_regola: p.inRegola ? "SI" : "NO", socio_dal: p.da, anni: p.anni.join(" "),
-                nome: p.recente.nome, cognome: p.recente.cognome, email: p.recente.email,
-                telefono: p.recente.telefono, codice_fiscale: p.recente.codice_fiscale, citta: p.recente.citta,
-              })))}>Esporta CSV</button>
-            </div>
-            <div className="space-y-3">
-              {ordinata.map((p) => {
-                const r = p.recente;
-                return (
-                  <article key={p.chiave} className={`border-2 p-4 bg-white ${p.inRegola ? "border-green-600" : "border-red-400"}`}>
-                    <div className="flex justify-between items-start flex-wrap gap-2">
-                      <div>
-                        <p className="font-display font-bold text-lg">
-                          {r.nome} {r.cognome}{" "}
-                          {p.inRegola
-                            ? <span className="text-green-700 text-sm font-mono">✓ Socio</span>
-                            : <span className="text-segnale text-sm font-mono font-bold">✗ Non socio</span>}
-                        </p>
-                        <p className="text-sm text-pietrisco">Socio dal {dataIt(p.da)} · anni: {p.anni.length ? p.anni.join(" · ") : "—"}</p>
-                        <p className="text-sm mt-1">
-                          {r.email}{r.telefono ? <> · <a className="text-accento underline" href={`tel:${r.telefono}`}>{r.telefono}</a></> : ""}
-                        </p>
-                        <p className="text-sm text-pietrisco">
-                          {r.codice_fiscale ? `CF ${r.codice_fiscale}` : "CF mancante"}{r.citta ? ` · ${r.citta}` : ""}
-                        </p>
-                      </div>
-                      <button className="btn text-xs btn-bordo" aria-label={`Modifica ${r.nome} ${r.cognome}`} onClick={() => { setTab("soci"); setFTesto(r.email); }}>✏️</button>
-                    </div>
-                  </article>
-                );
-              })}
-              {ordinata.length === 0 && <p className="text-pietrisco font-mono">Nessuna persona trovata.</p>}
-            </div>
-          </section>
-        );
-      })()}
-
       {tab === "soci" && (() => {
-        const anni = Array.from(new Set(soci.map((x) => x.anno))).sort((a, b) => b - a);
+        const anni = Array.from(new Set([ANNO_TESSERAMENTO, ...soci.map((x) => x.anno)])).sort((a, b) => b - a);
         const filtrati = soci.filter((x) => {
+          if (richiestaId) return x.id === richiestaId;
+          if (fTipo !== "tutti" && x.tipo !== fTipo) return false;
+          const data = dataRichiesta(x.created_at);
+          if ((fDal || fAl) && (!data || (fDal && data < fDal) || (fAl && data > fAl))) return false;
           if (fAnno !== "tutti" && String(x.anno) !== fAnno) return false;
           if (fStato !== "tutti" && x.stato !== fStato) return false;
           if (fMetodo !== "tutti" && x.metodo_pagamento !== fMetodo) return false;
           if (fTesto) {
-            const t = fTesto.toLowerCase();
-            const blob = `${testo(x.nome)} ${testo(x.cognome)} ${testo(x.email)} ${x.codice_fiscale ?? ""} ${x.citta ?? ""}`.toLowerCase();
+            const t = normalizza(fTesto);
+            const blob = normalizza(`${testo(x.nome)} ${testo(x.cognome)} ${testo(x.email)} ${x.codice_fiscale ?? ""} ${x.citta ?? ""}`);
             if (!blob.includes(t)) return false;
           }
           return true;
         });
         return (
           <section>
-            <div className="grid gap-2 sm:grid-cols-4 mb-4">
+            <h2 className="font-display font-bold text-2xl mb-3">Richieste di tesseramento</h2>
+            {richiestaId ? (
+              <button className="btn btn-bordo text-xs mb-4" onClick={() => setRichiestaId(null)}>Mostra tutte le richieste della vista</button>
+            ) : <div className="grid gap-2 sm:grid-cols-4 mb-4">
+              <select className="input" value={fTipo} onChange={(e) => setFTipo(e.target.value)} aria-label="Tipo di richiesta">
+                <option value="tutti">Ogni tipo</option>
+                <option value="rinnovo">Rinnovi</option>
+                <option value="nuovo">Nuove iscrizioni</option>
+              </select>
+              <label><span className="label">Ricevuta dal</span><input type="date" className="input" value={fDal} onChange={(e) => setFDal(e.target.value)} /></label>
+              <label><span className="label">Ricevuta al</span><input type="date" className="input" value={fAl} onChange={(e) => setFAl(e.target.value)} /></label>
+              <button className="btn btn-bordo text-xs self-end" onClick={() => {
+                setFTesto(""); setFAnno(String(ANNO_TESSERAMENTO)); setFTipo("tutti"); setFStato("tutti"); setFMetodo("tutti"); setFDal(""); setFAl("");
+              }}>Azzera filtri</button>
               <input className="input sm:col-span-2" placeholder="🔎 Cerca nome, email, CF, città…" value={fTesto} onChange={(e) => setFTesto(e.target.value)} />
               <select className="input" value={fAnno} onChange={(e) => setFAnno(e.target.value)} aria-label="Filtra per anno">
                 <option value="tutti">Tutti gli anni</option>
@@ -474,7 +404,7 @@ export default function Admin() {
                   <option value="bonifico">Bonifico</option>
                 </select>
               </div>
-            </div>
+            </div>}
             <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
               <p className="text-pietrisco text-sm">{filtrati.length} risultati su {soci.length} richieste</p>
               <div className="flex gap-2">
@@ -494,7 +424,7 @@ export default function Admin() {
                 <div><label className="label">Data di nascita</label><input className="input" name="data_nascita" type="date" /></div>
                 <div><label className="label">Città</label><input className="input" name="citta" /></div>
                 <div><label className="label">Indirizzo</label><input className="input" name="indirizzo" /></div>
-                <div><label className="label">Anno</label><input className="input" name="anno" type="number" defaultValue={new Date().getFullYear()} /></div>
+                <div><label className="label">Anno</label><input className="input" name="anno" type="number" defaultValue={ANNO_TESSERAMENTO} /></div>
                 <div>
                   <label className="label">Tipo</label>
                   <select className="input" name="tipo" defaultValue="nuovo"><option value="nuovo">nuovo</option><option value="rinnovo">rinnovo</option></select>
@@ -518,9 +448,8 @@ export default function Admin() {
                     <div>
                       <p className="font-display font-bold">
                         {s.nome} {s.cognome}{" "}
-                        <span className="text-xs font-mono text-pietrisco">· {s.tipo} {s.anno} · {dataBreve(s.created_at)}</span>
-                        {s.stato === "approvato" && <span className="ml-1 text-green-700 text-xs font-mono">✓ socio</span>}
-                        {s.stato === "respinto" && <span className="ml-1 text-pietrisco text-xs font-mono">scartato</span>}
+                        <span className="text-xs font-mono text-pietrisco">· {s.tipo === "rinnovo" ? "Rinnovo" : "Nuova iscrizione"} {s.anno} · Registrata il {dataBreve(s.created_at)}</span>
+                        <span className="ml-1 text-accento text-xs font-semibold">{statoRichiesta[s.stato] ?? s.stato}</span>
                       </p>
                       <p className="text-sm text-pietrisco">
                         {s.email}{s.telefono ? ` · ${s.telefono}` : ""}{s.codice_fiscale ? ` · CF ${s.codice_fiscale}` : ""}{s.citta ? ` · ${s.citta}` : ""}
@@ -532,7 +461,7 @@ export default function Admin() {
                     <div className="flex gap-2">
                       {s.stato === "in_attesa" && (
                         <>
-                          <button className="btn text-xs bg-green-700 text-white hover:bg-green-800" onClick={() => aggiornaSocio(s.id, "approvato")}>Approva</button>
+                          <button className="btn text-xs bg-green-700 text-white hover:bg-green-800" disabled={statoInCorso !== null} onClick={() => aggiornaSocio(s.id, "approvato")}>Approva</button>
                           <button className="btn text-xs btn-bordo" onClick={() => { if (confirm(`Scartare la richiesta di ${s.nome} ${s.cognome}?`)) aggiornaSocio(s.id, "respinto"); }}>Scarta</button>
                         </>
                       )}
@@ -591,19 +520,17 @@ export default function Admin() {
       })()}
 
       {tab === "storico" && (() => {
-        const persone = new Map<string, { nome: string; chiave: string; email: string; anni: Map<number, string> }>();
-        for (const s of soci) {
-          const chiave = (s.codice_fiscale || s.email || `${s.nome}-${s.cognome}`).toLowerCase();
-          if (!persone.has(chiave)) {
-            persone.set(chiave, { nome: `${testo(s.nome)} ${testo(s.cognome)}`, chiave, email: testo(s.email), anni: new Map() });
+        const persone = raggruppaSoci(soci).map((righe) => {
+          const recente = righe[0];
+          const anni = new Map<number, string>();
+          for (const riga of righe) {
+            if (!anni.has(riga.anno) || riga.stato === "approvato") anni.set(riga.anno, riga.stato);
           }
-          const p = persone.get(chiave)!;
-          const prec = p.anni.get(s.anno);
-          if (!prec || s.stato === "approvato") p.anni.set(s.anno, s.stato);
-        }
+          return { nome: `${testo(recente.nome)} ${testo(recente.cognome)}`, chiave: recente.id, email: testo(recente.email), anni };
+        });
         const anniTutti = Array.from(new Set(soci.map((s) => s.anno))).sort();
-        const lista = Array.from(persone.values()).sort((a, b) => a.nome.localeCompare(b.nome));
-        const annoCorrente = 2026;
+        const lista = persone.sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+        const annoCorrente = ANNO_TESSERAMENTO;
         return (
           <section>
             <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
