@@ -38,6 +38,32 @@ export default async function Home() {
         </div>
       </section>
 
+      <section className="home-calendar" aria-labelledby="calendario-in-home">
+        <div>
+          <p className="home-kicker">Calendario 2027 di FerroViaLibera APS</p>
+          <h2 id="calendario-in-home">I Binari del Tempo</h2>
+          <p className="home-intro">Dodici stazioni italiane, ieri e oggi. Il ricavato sostiene FerroViaLibera APS.</p>
+          <p className="home-price">A3 da parete · 10 € <span aria-hidden="true">/</span> A5 da tavolo · 5 €</p>
+          <div className="home-actions">
+            <Link href="/negozio/calendario-2027#preordina" className="btn btn-accento">Preordina il calendario</Link>
+            <Link href="/negozio" className="btn btn-bordo">Negozio</Link>
+          </div>
+        </div>
+        <Link href="/negozio/calendario-2027" className="home-calendar-cover">
+          <Image src="/immagini/calendario-2027/copertina.webp" width={1000} height={1250}
+            sizes="(min-width: 640px) 174px, 112px"
+            alt="Scopri il calendario I Binari del Tempo 2027" className="h-auto w-full" />
+        </Link>
+      </section>
+
+      <section className="home-renewal" aria-labelledby="rinnovo-in-home">
+        <div>
+          <h2 id="rinnovo-in-home">Rinnova la tua tessera</h2>
+          <p className="home-intro">Sei già socio o socia? Continua il viaggio con FerroViaLibera.</p>
+        </div>
+        <Link href="/rinnovo" className="btn btn-accento">Vai al rinnovo</Link>
+      </section>
+
       <section className="home-hero" aria-labelledby="titolo-home">
         <div className="home-hero-copy">
           <p className="home-kicker">Associazione di personale ferroviario</p>
@@ -56,24 +82,6 @@ export default async function Home() {
             className="home-hero-image"
           />
         </div>
-      </section>
-
-      <section className="home-calendar" aria-labelledby="calendario-in-home">
-        <div>
-          <p className="home-kicker">Calendario 2027 di FerroViaLibera APS</p>
-          <h2 id="calendario-in-home">I Binari del Tempo</h2>
-          <p className="home-intro">Dodici stazioni italiane, ieri e oggi. Il ricavato sostiene FerroViaLibera APS.</p>
-          <p className="home-price">A3 da parete · 10 € <span aria-hidden="true">/</span> A5 da tavolo · 5 €</p>
-          <div className="home-actions">
-            <Link href="/negozio/calendario-2027#preordina" className="btn btn-accento">Preordina il calendario</Link>
-            <Link href="/negozio" className="btn btn-bordo">Negozio</Link>
-          </div>
-        </div>
-        <Link href="/negozio/calendario-2027" className="home-calendar-cover">
-          <Image src="/immagini/calendario-2027/copertina.webp" width={1000} height={1250}
-            sizes="(min-width: 640px) 174px, 112px"
-            alt="Scopri il calendario I Binari del Tempo 2027" className="h-auto w-full" />
-        </Link>
       </section>
 
       <section className="home-story" aria-labelledby="chi-siamo">
