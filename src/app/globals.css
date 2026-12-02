@@ -417,6 +417,19 @@ body {
 .home-calendar-cover img { border-radius: inherit; }
 .home-price { margin-top: .65rem; font-weight: 700; }
 .home-price span { margin-inline: .25rem; color: rgb(var(--pietrisco)); }
+.home-renewal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  padding: clamp(1.4rem, 4vw, 3rem);
+  background: var(--gradient-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow);
+}
+.home-renewal .home-intro { margin-top: .5rem; }
 .home-story {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
