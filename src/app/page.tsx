@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { supabasePublic } from "@/lib/supabase";
+import Tabellone from "@/components/Tabellone";
 
 export const revalidate = 300;
 
@@ -8,11 +9,10 @@ async function prossimiEventi() {
   try {
     const { data } = await supabasePublic
       .from("eventi")
-      .select("id, titolo, data_inizio, luogo, binario")
+      .select("id, titolo, data_inizio, luogo, binario, registrazione_aperta")
       .eq("pubblicato", true)
       .gte("data_inizio", new Date().toISOString())
-      .order("data_inizio", { ascending: true })
-      .limit(4);
+      .order("data_inizio", { ascending: true });
     return data ?? [];
   } catch {
     return [];
@@ -25,11 +25,17 @@ export default async function Home() {
 
   return (
     <div className="home-shell">
-      <section className="home-advent" aria-label="Calendario dell’Avvento">
-        <p>{avventoConcluso
-          ? "Il Pride Express è arrivato a Natale. Recupera tutte le 24 fermate."
-          : "Il treno dell’Avvento è partito! 24 fermate, 24 sorprese."}</p>
-        <Link href="/avvento" className="btn btn-bordo">Apri il calendario</Link>
+      <section className="home-advent" aria-labelledby="avvento-in-home">
+        <div className="home-advent-copy">
+          <h2 id="avvento-in-home">L’Avvento sui binari</h2>
+          <p>{avventoConcluso
+            ? "Il Pride Express è arrivato a Natale. Recupera tutte le 24 fermate."
+            : "24 fermate, 24 sorprese. Scopri la fermata di oggi."}</p>
+        </div>
+        <Link href="/avvento" className="btn btn-accento">Apri il calendario</Link>
+        <div className="home-advent-art">
+          <Image src="/avvento/2026/stazione.webp" alt="" fill sizes="(min-width: 860px) 202px, 30vw" />
+        </div>
       </section>
 
       <section className="home-hero" aria-labelledby="titolo-home">
@@ -103,24 +109,12 @@ export default async function Home() {
       <section className="home-departures" aria-labelledby="prossime-partenze">
         <div className="home-departures-head">
           <h2 id="prossime-partenze">Prossime partenze</h2>
-          <Link href="/eventi" className="btn btn-bordo">Tabellone completo</Link>
+          <Link href="/eventi" className="btn btn-bordo">Tutti gli eventi</Link>
         </div>
         {eventi.length === 0 ? (
           <p className="home-intro">Nessuna partenza in programma. Torna presto!</p>
         ) : (
-          <ul>
-            {eventi.map((e) => (
-              <li key={e.id}>
-                <Link href={`/eventi/${e.id}`}>
-                  <time dateTime={e.data_inizio}>
-                    {new Date(e.data_inizio).toLocaleDateString("it-IT", { day: "2-digit", month: "short", timeZone: "Europe/Rome" })}
-                  </time>
-                  <span>{e.titolo}</span>
-                  {e.luogo && <small>{e.luogo}</small>}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Tabellone eventi={eventi} />
         )}
       </section>
 

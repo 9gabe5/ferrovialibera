@@ -14,6 +14,7 @@ import "./globals.css";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import { themeInitScript } from "@/lib/theme";
+import ScrollReveal from "./ScrollReveal";
 
 export const metadata: Metadata = {
   title: "FerroViaLibera | Associazione di Ferrovierə LGBTQ+",
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a href="#contenuto" className="skip-link">Vai al contenuto</a>
         <Nav />
         <main id="contenuto" tabIndex={-1} className="min-h-[70vh]">{children}</main>
+        <ScrollReveal />
         <Footer />
       </body>
     </html>
