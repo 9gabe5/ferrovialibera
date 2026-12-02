@@ -13,6 +13,7 @@ import "@fontsource-variable/bricolage-grotesque/wght.css";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
+import { themeInitScript } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: "FerroViaLibera | Associazione di Ferrovierə LGBTQ+",
@@ -30,11 +31,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="it">
+    <html lang="it" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: themeInitScript }} /></head>
       <body>
         <div className="filetto" aria-hidden="true" />
+        <a href="#contenuto" className="skip-link">Vai al contenuto</a>
         <Nav />
-        <main className="min-h-[70vh]">{children}</main>
+        <main id="contenuto" tabIndex={-1} className="min-h-[70vh]">{children}</main>
         <Footer />
       </body>
     </html>
