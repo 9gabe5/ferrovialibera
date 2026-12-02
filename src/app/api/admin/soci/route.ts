@@ -4,11 +4,26 @@ import { isAdmin } from "@/lib/adminAuth";
 
 export async function GET() {
   if (!(await isAdmin())) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
-  const { data, error } = await supabaseAdmin()
-    .from("soci")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const db = supabaseAdmin();
+  const data = [];
+  const limite = 500;
+  let ultimo: { created_at: string; id: string } | undefined;
+
+  for (;;) {
+    let query = db.from("soci").select("*")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limite);
+    if (ultimo) {
+      query = query.or(`created_at.lt.${ultimo.created_at},and(created_at.eq.${ultimo.created_at},id.lt.${ultimo.id})`);
+    }
+    const { data: pagina, error } = await query;
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    data.push(...pagina);
+    if (pagina.length < limite) break;
+    ultimo = pagina[pagina.length - 1];
+  }
+
   return NextResponse.json({ data });
 }
 
