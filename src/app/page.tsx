@@ -45,7 +45,7 @@ export default async function Home() {
         <div className="home-hero-photo">
           <Image
             src="https://static.wixstatic.com/media/a7f111_6807dc9654da477caad3dff6c3019ddd~mv2.jpeg"
-            alt="Il gruppo di FerroViaLibera in stazione con la bandiera arcobaleno"
+            alt="Il gruppo di FerroViaLibera a Firenze"
             fill priority sizes="(min-width: 1200px) 550px, (min-width: 860px) 48vw, 100vw"
             className="home-hero-image"
           />
