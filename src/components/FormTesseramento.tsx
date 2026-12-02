@@ -1,4 +1,5 @@
 "use client";
+import { ANNO_TESSERAMENTO } from "@/app/tesseramento/anno";
 import { useState } from "react";
 
 const QUOTA = "20,00";
@@ -120,7 +121,7 @@ export default function FormTesseramento({ tipo }: { tipo: "nuovo" | "rinnovo" }
       </fieldset>
 
       <div className="bg-gray-50 border-2 border-accento p-4 space-y-3">
-        <p className="font-display font-bold text-accento">Quota annuale associativa 2026: €{QUOTA}</p>
+        <p className="font-display font-bold text-accento">Quota annuale associativa {ANNO_TESSERAMENTO}: €{QUOTA}</p>
         <div className="text-sm space-y-2">
           <p>
             <strong>Con PayPal</strong> (lasciare la dicitura &quot;Amici e Familiari&quot;!):{" "}

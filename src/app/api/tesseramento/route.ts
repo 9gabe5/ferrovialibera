@@ -1,3 +1,4 @@
+import { ANNO_TESSERAMENTO } from "@/app/tesseramento/anno";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { notificaAdmin } from "@/lib/notifiche";
@@ -10,7 +11,7 @@ export async function POST(req: Request) {
   }
   const { error } = await supabaseAdmin().from("soci").insert({
     tipo: b.tipo === "rinnovo" ? "rinnovo" : "nuovo",
-    anno: 2026,
+    anno: ANNO_TESSERAMENTO,
     nome: String(b.nome).trim(),
     cognome: String(b.cognome).trim(),
     email: String(b.email).trim().toLowerCase(),
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   await notificaAdmin(
     `Nuova richiesta di ${b.tipo === "rinnovo" ? "rinnovo" : "tesseramento"}: ${b.nome} ${b.cognome}`,
-    `${b.nome} ${b.cognome} (${b.email}) ha inviato una richiesta di ${b.tipo === "rinnovo" ? "rinnovo" : "tesseramento"} per il 2026.\nPagamento dichiarato: ${b.metodo_pagamento}.\nVai su ferrovialibera.it/admin per approvare.`
+    `${b.nome} ${b.cognome} (${b.email}) ha inviato una richiesta di ${b.tipo === "rinnovo" ? "rinnovo" : "tesseramento"} per il ${ANNO_TESSERAMENTO}.\nPagamento dichiarato: ${b.metodo_pagamento}.\nVai su ferrovialibera.it/admin per approvare.`
   );
   return NextResponse.json({ ok: true });
 }

@@ -1,0 +1,1 @@
+export const ANNO_TESSERAMENTO = 2027;
