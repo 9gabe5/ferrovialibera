@@ -1,3 +1,4 @@
+import { ANNO_TESSERAMENTO } from "@/app/tesseramento/anno";
 import Image from "next/image";
 import Link from "next/link";
 import { supabasePublic } from "@/lib/supabase";
@@ -130,7 +131,7 @@ export default async function Home() {
         <h2 id="unisciti">Unisciti alla nostra causa</h2>
         <p className="home-intro">Cambiare il mondo in un luogo migliore inizia da noi stessi.</p>
         <div className="home-actions">
-          <Link href="/tesseramento" className="btn btn-accento">Tesseramento 2026</Link>
+          <Link href="/tesseramento" className="btn btn-accento">Tesseramento {ANNO_TESSERAMENTO}</Link>
           <Link href="/rinnovo" className="btn btn-bordo">Rinnova la tessera</Link>
         </div>
         <p className="mt-5 text-pietrisco">
