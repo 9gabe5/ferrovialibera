@@ -3,7 +3,7 @@ import { ANNO_TESSERAMENTO } from "@/app/tesseramento/anno";
 import { useState } from "react";
 
 const QUOTA = "20,00";
-const PAYPAL = "https://www.paypal.com/paypalme/ferrovialibera/20";
+const PAYPAL = "https://paypal.me/ferrovialibera/20";
 const IBAN = "IT50F3609201600494285350895";
 
 export default function FormTesseramento({ tipo }: { tipo: "nuovo" | "rinnovo" }) {
