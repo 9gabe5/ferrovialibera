@@ -17,7 +17,66 @@ function openingDate(date: string) {
   return new Date(date).toLocaleDateString('it-IT',{timeZone:'Europe/Rome',day:'numeric',month:'long',year:'numeric'});
 }
 export async function share(title:string,day?:number){const url=`https://www.ferrovialibera.it/avvento${day?`?fermata=${day}`:''}`;if(navigator.share){try{await navigator.share({title,url});return 'Condivisione aperta.';}catch(e){if(e instanceof Error&&e.name==='AbortError')return '';}}try{await navigator.clipboard.writeText(url);return 'Collegamento copiato.';}catch{return `Copia questo collegamento: ${url}`;}}
-export async function download(node:HTMLElement|null,name:string){if(!node)return;await document.fonts.ready;const {toPng}=await import('html-to-image');const href=await toPng(node,{pixelRatio:3,cacheBust:false,filter:n=>!(n instanceof HTMLElement&&n.dataset.export==='exclude')});const a=document.createElement('a');a.href=href;a.download=name+'.png';a.click();}
+async function renderPng(node:HTMLElement) {
+  await document.fonts.ready;
+  const {toPng}=await import('html-to-image');
+  return toPng(node,{pixelRatio:3,cacheBust:false,filter:n=>!(n instanceof HTMLElement&&n.dataset.export==='exclude')});
+}
+export async function download(node:HTMLElement|null,name:string){
+  if(!node)return;
+  const a=document.createElement('a');
+  a.href=await renderPng(node);
+  a.download=name+'.png';
+  a.click();
+}
+function ExportImage({getNode,filename,label,buttonClass}:{getNode:(button:HTMLButtonElement)=>HTMLElement|null;filename:string;label:string;buttonClass:string}){
+  const [preview,setPreview]=useState<{url:string;file:File;canShare:boolean}|null>(null);
+  const [loading,setLoading]=useState(false),[message,setMessage]=useState('');
+  useEffect(()=>{
+    if(!preview)return;
+    return()=>URL.revokeObjectURL(preview.url);
+  },[preview]);
+  async function prepare(button:HTMLButtonElement){
+    const node=getNode(button);
+    if(!node)return;
+    setLoading(true);
+    setMessage('');
+    try{
+      const data=await renderPng(node);
+      const blob=await (await fetch(data)).blob();
+      if(!blob.size||blob.type!=='image/png')throw new Error('Empty image');
+      const file=new File([blob],filename+'.png',{type:'image/png'});
+      let canShare=false;
+      try{canShare=Boolean(navigator.share&&navigator.canShare?.({files:[file]}));}catch{/* The preview and download remain available. */}
+      setPreview({url:URL.createObjectURL(blob),file,canShare});
+    }catch{
+      setMessage('Non sono riuscito a preparare l’immagine. Riprova.');
+    }finally{
+      setLoading(false);
+    }
+  }
+  function save(){
+    if(!preview)return;
+    setMessage('');
+    // Call share directly from the second tap, with the file already prepared.
+    void navigator.share({files:[preview.file]}).catch((error:unknown)=>{
+      if(!(error instanceof Error)||error.name!=='AbortError'){
+        setMessage('Condivisione non disponibile. Tieni premuta l’immagine per salvarla.');
+      }
+    });
+  }
+  return <div data-export="exclude">
+    {!preview&&<button type="button" className={buttonClass} disabled={loading} onClick={e=>void prepare(e.currentTarget)}>{loading?'Preparazione…':label}</button>}
+    {preview&&<>
+      <img src={preview.url} alt="Anteprima dell’immagine da salvare" style={{display:'block',maxWidth:'100%',height:'auto',marginTop:8}}/>
+      {preview.canShare&&<button type="button" className={buttonClass} onClick={save}>Condividi o salva</button>}
+      <a className="av-link" href={preview.url} download={preview.file.name}>Scarica PNG</a>{' '}
+      <button type="button" className="av-link" onClick={()=>{setPreview(null);setMessage('');}}>Chiudi anteprima</button>
+      <p className="av-small">Su iPhone puoi anche tenere premuta l’immagine per salvarla in Foto.</p>
+    </>}
+    {message&&<p role="status" className="av-small">{message}</p>}
+  </div>;
+}
 const Logo=()=> <img className="av-logo" src="/immagini/logo-fvl.png" alt="FerroViaLibera" width="84" height="84"/>;
 export default function Advent({initial}:{initial:any}){
   const [data,setData]=useState(initial),[notice,setNotice]=useState(''),[content,setContent]=useState<Stop|null>(null),[busy,setBusy]=useState(false),[countdown,setCountdown]=useState(''),[authMode,setAuthMode]=useState(false),[sent,setSent]=useState(false),[email,setEmail]=useState(''),[code,setCode]=useState(''),[name,setName]=useState(''),[reminders,setReminders]=useState(false),[news,setNews]=useState(false),[privacyRead,setPrivacyRead]=useState(false),[celebrate,setCelebrate]=useState(''),[deleting,setDeleting]=useState(false);
@@ -135,7 +194,7 @@ export default function Advent({initial}:{initial:any}){
         <div><p className="av-eyebrow">Il tuo posto è qui</p><h2 ref={ticketHeading} tabIndex={-1}>{p?`Bentornato, ${p.name}!`:'Il tuo viaggio verso Natale comincia qui.'}</h2>{!p&&requestedInfo&&<p role="status">Per aprire la fermata {requestedInfo.day}, ottieni o recupera il tuo biglietto gratuito.{!requestedInfo.available&&` La casella apre il ${openingDate(requestedInfo.opensAt)} alle 00:00 (ora italiana).`}</p>}<p>{p?'Il tuo viaggio verso Natale continua. Ogni fermata ti aspetta, anche se arrivi qualche giorno dopo.':'Sali a bordo del Pride Express! Ti aspettano 24 fermate tra treni, curiosità, giochi, diritti e sorprese. Ottieni il tuo biglietto gratuito e vivi insieme a noi il viaggio verso Natale.'}</p><p className="av-muted">Non serve conoscere tutte le locomotive. Basta la voglia di viaggiare insieme.</p></div>
         <div className="av-ticket-wrap">
           <div className="av-ticket" ref={ticket}><div className="av-ticket-head"><div><p className="av-eyebrow">Titolo di viaggio · Natale 2026</p><h3>Pride Express</h3></div><Logo/></div><div className="av-ticket-name">{p?.name||'Un posto per te'}</div><div className="av-ticket-details"><div><small>PARTENZA</small><strong>1 dicembre 2026</strong></div><div><small>DESTINAZIONE</small><strong>Natale 2026</strong></div><div><small>CLASSE</small><strong>Pride Express</strong></div><div><small>FERMATE / PREZZO</small><strong>24 / Gratuito</strong></div></div><div className="av-ticket-bottom"><div><div className="av-barcode" aria-hidden="true"/><small>{p?.ticket_id||'IL TUO BIGLIETTO TI ASPETTA'}</small></div><span>Un viaggio in cui<br/>nessuno resta a terra.</span></div><p className="av-ticket-url">ferrovialibera.it/avvento</p></div>
-          {p?<button className="av-button" onClick={()=>action(()=>download(ticket.current,'pride-express-biglietto'))}>Scarica il tuo biglietto</button>:!data.registrationEnabled?<div className="av-launch-note"><strong>Biglietti momentaneamente indisponibili.</strong><p>Puoi consultare il tabellone. Per aprire le fermate, torna quando sarà possibile ottenere o recuperare il tuo biglietto.</p><a href="#fermate">Vedi il tabellone</a></div>:<form className="av-form" onSubmit={e=>{e.preventDefault();void action(submitTicket);}}>
+          {p?<ExportImage key={p.ticket_id} getNode={()=>ticket.current} filename="pride-express-biglietto" label="Apri immagine del biglietto" buttonClass="av-button"/>:!data.registrationEnabled?<div className="av-launch-note"><strong>Biglietti momentaneamente indisponibili.</strong><p>Puoi consultare il tabellone. Per aprire le fermate, torna quando sarà possibile ottenere o recuperare il tuo biglietto.</p><a href="#fermate">Vedi il tabellone</a></div>:<form className="av-form" onSubmit={e=>{e.preventDefault();void action(submitTicket);}}>
             {(!authMode||data.authenticated)&&<label>Nome sul biglietto<input autoComplete="given-name" maxLength={60} required value={name} onChange={e=>setName(e.target.value)}/></label>}
             {!data.authenticated&&<label>Indirizzo e-mail<input autoComplete="email" type="email" maxLength={254} required value={email} onChange={e=>setEmail(e.target.value)} readOnly={sent}/></label>}
             {!data.authenticated&&<p className="av-small av-muted">Usiamo l’indirizzo per verificare l’accesso. <a href="/avvento/privacy" target="_blank" rel="noreferrer">Informativa privacy</a>.</p>}
@@ -154,7 +213,7 @@ export default function Advent({initial}:{initial:any}){
       </section>
       <section id="viaggio" className="av-profile" aria-labelledby="viaggio-title"><div className="av-section-top"><div><p className="av-eyebrow">Il viaggio conta, ogni fermata anche</p><h2 id="viaggio-title">Piccole conquiste.<br/>Grandi sorrisi.</h2></div>{p&&<strong>Hai visitato {visited.length} fermate su 24.</strong>}</div>
         {p&&<><progress max={24} value={visited.length} aria-label={`${visited.length} fermate visitate su 24`}/><p>{p.games.filter((g:any)=>g.completed).length} giochi completati · Prossimo riconoscimento: {BADGES.find(b=>b.count>visited.length)?.title||'Hai conquistato tutti i badge!'}</p></>}
-        <div className="av-badges">{BADGES.map((b,i)=><div key={b.count} className={`av-badge ${visited.length>=b.count?'earned':''}`}><div aria-hidden="true">{['Ⅰ','Ⅴ','Ⅹ','ⅩⅤ','ⅩⅩ','★'][i]}</div><h3>{b.title}</h3><p>{b.text}</p><small>{visited.length>=b.count?'✓ Conquistato':`${b.count} ${b.count===1?'fermata':'fermate'}`}</small>{visited.length>=b.count&&<button className="av-link" onClick={e=>{const el=e.currentTarget.closest('.av-badge') as HTMLElement;action(()=>download(el,`badge-${b.count}`));}} data-export="exclude">Scarica badge</button>}<span className="av-badge-brand"><img src="/immagini/logo-fvl.png" width="28" height="28" alt=""/>ferrovialibera.it/avvento</span></div>)}</div>
+        <div className="av-badges">{BADGES.map((b,i)=><div key={b.count} className={`av-badge ${visited.length>=b.count?'earned':''}`}><div aria-hidden="true">{['Ⅰ','Ⅴ','Ⅹ','ⅩⅤ','ⅩⅩ','★'][i]}</div><h3>{b.title}</h3><p>{b.text}</p><small>{visited.length>=b.count?'✓ Conquistato':`${b.count} ${b.count===1?'fermata':'fermate'}`}</small>{visited.length>=b.count&&<ExportImage getNode={button=>button.closest<HTMLElement>('.av-badge')} filename={`badge-${b.count}`} label="Apri immagine del badge" buttonClass="av-link"/>}<span className="av-badge-brand"><img src="/immagini/logo-fvl.png" width="28" height="28" alt=""/>ferrovialibera.it/avvento</span></div>)}</div>
       </section>
       {p&&visited.length===24&&<section><div ref={diploma} className="av-diploma"><Logo/><p className="av-eyebrow">Pride Express · Edizione Natale 2026</p><h2>Diploma ufficiale di<br/>Capotreno del Natale 2026</h2><h3>{p.name}</h3><p>FerroViaLibera APS conferisce a {p.name} il titolo simbolico di Capotreno del Natale 2026, per aver accompagnato il Pride Express attraverso tutte le sue 24 fermate, condividendo un viaggio fatto di cultura ferroviaria, curiosità, inclusione e solidarietà.</p><img src="/avvento/2026/stazione.webp" alt="Illustrazione del Pride Express in una stazione innevata"/><p>{new Date(p.completed_at).toLocaleDateString('it-IT',{timeZone:'Europe/Rome'})} · Un viaggio in cui nessuno resta a terra.</p><strong>Riconoscimento ludico e simbolico: non costituisce una qualifica professionale.</strong><p>ferrovialibera.it/avvento</p></div><button className="av-button" onClick={()=>action(async()=>{await download(diploma.current,'diploma-capotreno-natale-2026');await api('/profilo',{action:'diploma'});})}>Scarica il diploma</button> <button className="av-button" onClick={()=>action(async()=>{await exportDiplomaStory(p.name,p.completed_at);await api('/profilo',{action:'diploma'});})}>Versione Storie Instagram</button> <button className="av-button" onClick={()=>action(async()=>{if(diploma.current)await exportDiplomaPdf(diploma.current);await api('/profilo',{action:'diploma'});})}>Scarica PDF</button></section>}
       {p&&<section className="av-preferences"><h2>Il tuo viaggio, le tue scelte.</h2><label className="av-check"><input type="checkbox" checked={p.reminders} onChange={e=>action(async()=>{await api('/profilo',{name:p.name,reminders:e.target.checked,news:p.news});await refresh();})}/>Promemoria quotidiani dell’Avvento</label><label className="av-check"><input type="checkbox" checked={p.news} onChange={e=>action(async()=>{await api('/profilo',{name:p.name,reminders:p.reminders,news:e.target.checked});await refresh();})}/>Notizie sulle future iniziative associative</label><button className="av-link" onClick={()=>action(async()=>{await api('/auth',{action:'logout'});await refresh();})}>Esci dal tuo viaggio</button><button className="av-link" onClick={()=>setDeleting(true)}>Elimina il profilo Avvento</button>{deleting&&<div><p>Eliminare biglietto, progressi e preferenze Avvento? L’operazione è definitiva.</p><button className="av-button" onClick={()=>action(async()=>{const r=await api('/profilo',{action:'delete'});await refresh();setDeleting(false);setNotice(r.message);})}>Conferma eliminazione</button><button className="av-link" onClick={()=>setDeleting(false)}>Annulla</button></div>}</section>}
