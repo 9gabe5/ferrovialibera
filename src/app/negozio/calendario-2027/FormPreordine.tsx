@@ -3,27 +3,25 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { calcolaOrdine, importo, prezzoA3, prezzoA5, prezzoPacco, type Disponibilita } from "@/lib/calendario2027";
 
+import Antispam from "./Antispam";
+
 const api = "/api/preordini-calendario";
 const formati = [
   { id: "a3", nome: "A3 da parete", prezzo: prezzoA3 },
   { id: "a5", nome: "A5 da tavolo", prezzo: prezzoA5 },
 ] as const;
 
-type Conferma = {
-  codice: string;
-  emailInviata: boolean;
-  preventivo: boolean;
-  bonifico?: { intestatario: string; iban: string; bic: string; indirizzo: string } | null;
-};
-
 export default function FormPreordine() {
   const [stock, setStock] = useState<Disponibilita | null>(null);
   const [caricamento, setCaricamento] = useState(true);
   const [quantita, setQuantita] = useState<Disponibilita>({ a3: 0, a5: 0 });
   const [consegna, setConsegna] = useState<"roma" | "spedizione">("roma");
+  const [token, setToken] = useState("");
+  const [versioneWidget, aggiornaWidget] = useState(0);
+  const [dominio, setDominio] = useState("");
   const [errore, setErrore] = useState("");
   const [invio, setInvio] = useState(false);
-  const [esito, setEsito] = useState<Conferma | null>(null);
+  const [esito, setEsito] = useState("");
   const conferma = useRef<HTMLDivElement>(null);
   const tentativo = useRef<{ payload: string; id: string } | undefined>(undefined);
   const ordine = calcolaOrdine(quantita.a3, quantita.a5, consegna);
@@ -67,49 +65,28 @@ export default function FormPreordine() {
       const risposta = await fetch(api, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, id: tentativo.current.id }),
+        body: JSON.stringify({ ...payload, token, id: tentativo.current.id }),
       });
       const risultato = await risposta.json();
       if (!risposta.ok) {
         setErrore(risultato.error || "Non siamo riusciti a inviare la richiesta. Riprova.");
         if (risultato.aggiornaStock) await aggiornaStock();
       } else {
-        setEsito(risultato);
+        setEsito(String(payload.email));
       }
     } catch {
       setErrore("Non siamo riusciti a ricevere la risposta. Riprova senza modificare i dati.");
     } finally {
+      setToken("");
+      aggiornaWidget(v => v + 1);
       setInvio(false);
     }
   }
 
   if (esito) return (
     <div className="mt-5 border-l-4 border-accento bg-pastello p-4" ref={conferma} tabIndex={-1} role="status">
-      <p className="font-display text-xl font-bold">{esito.preventivo ? "Richiesta di preventivo ricevuta" : "Preordine ricevuto"}</p>
-      <p className="mt-2">Codice <strong>{esito.codice}</strong>.</p>
-      <p className="mt-2">{esito.emailInviata
-        ? "Ti abbiamo inviato il riepilogo via email."
-        : "La richiesta è registrata. Se il riepilogo non arriva, scrivici indicando il codice."}</p>
-      {!esito.emailInviata && <a className="text-accento underline" href="mailto:info@ferrovialibera.it">info@ferrovialibera.it</a>}
-      {!esito.preventivo && (
-        <div className="mt-4 space-y-3 border-t border-accento/20 pt-4">
-          <h3 className="font-display text-lg font-bold">Come pagare</h3>
-          {consegna === "roma" && <p>Puoi pagare in contanti alla consegna a mano oppure con bonifico.</p>}
-          {esito.bonifico ? (
-            <>
-              <dl className="space-y-2">
-                <div><dt className="font-semibold">Intestatario</dt><dd>{esito.bonifico.intestatario}</dd></div>
-                <div><dt className="font-semibold">IBAN</dt><dd className="break-all font-mono">{esito.bonifico.iban}</dd></div>
-                <div><dt className="font-semibold">BIC</dt><dd className="font-mono">{esito.bonifico.bic}</dd></div>
-                <div><dt className="font-semibold">Indirizzo dell’intestatario</dt><dd>{esito.bonifico.indirizzo}</dd></div>
-                {ordine.totale !== null && <div><dt className="font-semibold">Importo</dt><dd>{importo(ordine.totale)}</dd></div>}
-                <div><dt className="font-semibold">Causale</dt><dd>Calendario 2027 – ordine {esito.codice}</dd></div>
-              </dl>
-              <p>Dopo il bonifico, invia la ricevuta a <a className="text-accento underline" href={`mailto:info@ferrovialibera.it?subject=${encodeURIComponent(`Bonifico calendario 2027 – ordine ${esito.codice}`)}`}>info@ferrovialibera.it</a> indicando il numero d’ordine <strong>{esito.codice}</strong>.</p>
-            </>
-          ) : <p>Per il bonifico, chiedi le coordinate a <a className="text-accento underline" href="mailto:info@ferrovialibera.it">info@ferrovialibera.it</a> indicando il numero d’ordine.</p>}
-        </div>
-      )}
+      <p className="font-display text-xl font-bold">Controlla la tua email</p>
+      <p>Abbiamo inviato il link a {esito}. Conferma entro 30 minuti. Le copie sono assegnate alla conferma, secondo disponibilità. Aspetta il riepilogo prima di pagare.</p>
     </div>
   );
 
@@ -146,8 +123,9 @@ export default function FormPreordine() {
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label><span className="label">Nome e cognome</span><input name="nome" className="input" autoComplete="name" maxLength={120} required /></label>
-            <label><span className="label">Email</span><input name="email" type="email" className="input" autoComplete="email" maxLength={254} required /></label>
+            <label><span className="label">Email</span><input name="email" onChange={event => setDominio(event.target.value.trim().toLowerCase().split("@")[1] || "")} type="email" className="input" autoComplete="email" maxLength={254} required /></label>
           </div>
+          {["gnail.com", "gmai.com", "gmial.com"].includes(dominio) && <p role="status">Intendevi gmail.com? Controlla l’indirizzo prima di inviare.</p>}
           {ordine.modalita === "spedizione" && <div className="grid gap-3 sm:grid-cols-2">
             <label className="sm:col-span-2"><span className="label">Via e numero civico</span><input name="via" className="input" autoComplete="shipping street-address" maxLength={180} required /></label>
             <label><span className="label">CAP</span><input name="cap" className="input" autoComplete="shipping postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} required /></label>
@@ -162,8 +140,10 @@ export default function FormPreordine() {
           </dl>
           {preventivo && <p className="text-sm">Riceverai il costo di spedizione via email. Aspetta il totale prima di confermare e pagare. La richiesta di preventivo non riserva copie.</p>}
           <p className="text-sm text-pietrisco">Usiamo i tuoi dati per gestire questa richiesta. <a href="/privacy" className="text-accento underline">Informativa privacy</a></p>
-          <button type="submit" className="btn btn-accento w-full disabled:opacity-50" disabled={!ordine.subtotale || invio}>
-            {invio ? "Invio in corso…" : preventivo ? "Chiedi un preventivo di spedizione" : "Conferma il preordine"}
+          <p>Puoi prenotare online fino a cinque copie per email. Per quantità maggiori scrivi a info@ferrovialibera.it. Riceverai un link valido 30 minuti. Le copie saranno assegnate quando confermi via email.</p>
+          {process.env.NEXT_PUBLIC_CALENDARIO_TURNSTILE_SITE_KEY && <Antispam key={versioneWidget} onToken={setToken} />}
+          <button type="submit" className="btn btn-accento w-full disabled:opacity-50" disabled={!ordine.subtotale || invio || (!!process.env.NEXT_PUBLIC_CALENDARIO_TURNSTILE_SITE_KEY && !token)}>
+            {invio ? "Invio in corso…" : preventivo ? "Chiedi un preventivo di spedizione" : "Richiedi il link di conferma"}
           </button>
         </fieldset>
       )}

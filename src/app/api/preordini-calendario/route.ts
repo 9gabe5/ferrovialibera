@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
-import { calcolaOrdine, importo, type Richiesta } from "@/lib/calendario2027";
+import { calcolaOrdine } from "@/lib/calendario2027";
 import { supabaseAdmin } from "@/lib/supabase";
+
+import { createHash, createHmac } from "node:crypto";
+import { rateLimitKey } from "@/lib/avvento/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,22 +15,6 @@ function testo(value: unknown, max: number) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-type Bonifico = { intestatario: string; iban: string; bic: string; indirizzo: string };
-
-function coordinateBonifico(): Bonifico | null {
-  const coordinate = process.env.CALENDARIO_COORDINATE_BONIFICO;
-  if (!coordinate) return null;
-  try {
-    const dati = JSON.parse(coordinate);
-    if (dati && ["intestatario", "iban", "bic", "indirizzo"].every(campo =>
-      typeof dati[campo] === "string" && dati[campo].trim()
-    )) return dati;
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 export async function GET() {
   if (!process.env.RESEND_API_KEY || !process.env.NOTIFICA_FROM) return risposta({ stock: null });
   try {
@@ -37,62 +24,6 @@ export async function GET() {
   } catch {
     return risposta({ error: "Disponibilità momentaneamente non verificabile." }, 503);
   }
-}
-
-async function inviaEmail(r: Richiesta, destinatario: string, associazione: boolean, key: string, mittente: string) {
-  const preventivo = r.modalita === "preventivo";
-  const roma = r.modalita === "roma";
-  const codice = r.id.slice(0, 8).toUpperCase();
-  const riepilogo = [
-    r.a3 ? `A3 da parete × ${r.a3}` : "",
-    r.a5 ? `A5 da tavolo × ${r.a5}` : "",
-    `Modalità: ${roma ? "consegna a mano gratuita a Roma" : "spedizione tracciata in Italia"}`,
-    r.totale === null
-      ? `Calendari: ${importo(calcolaOrdine(r.a3, r.a5, "roma").subtotale)}. Totale da concordare dopo il preventivo di spedizione.`
-      : `Totale: ${importo(r.totale)}${roma ? "" : " (imballaggio e spedizione inclusi)"}`,
-  ].filter(Boolean).join("\n");
-
-  const bonifico = r.totale !== null && !associazione ? coordinateBonifico() : null;
-  const istruzioniBonifico = bonifico
-    ? [
-        "Bonifico bancario",
-        `Intestatario: ${bonifico.intestatario}`,
-        `IBAN: ${bonifico.iban}`,
-        `BIC: ${bonifico.bic}`,
-        `Indirizzo dell’intestatario: ${bonifico.indirizzo}`,
-        `Importo: ${importo(r.totale!)}`,
-        `Causale: Calendario 2027 – ordine ${codice}`,
-        `Dopo il bonifico, invia la ricevuta a info@ferrovialibera.it indicando il numero d’ordine ${codice}.`,
-      ].join("\n")
-    : "Per il bonifico, chiedi le coordinate a info@ferrovialibera.it indicando il numero d’ordine.";
-
-  const seguito = preventivo
-    ? "Ti contatteremo via email con il costo della spedizione. Aspetta il totale prima di confermare e pagare. La richiesta di preventivo non riserva copie."
-    : roma
-      ? `Puoi pagare in contanti alla consegna oppure con bonifico. Ti contatteremo via email per concordare il luogo e l’orario della consegna a mano a Roma.\n\n${istruzioniBonifico}`
-      : `Il pagamento per la spedizione si effettua con bonifico. Ti invieremo il codice di tracciamento alla partenza del pacco.\n\n${istruzioniBonifico}`;
-
-  const text = associazione
-    ? `${r.nome} <${r.email}>\n\n${riepilogo}\n\nApri la Cabina di guida per consultare la richiesta ${codice}: https://www.ferrovialibera.it/admin/calendario-2027`
-    : `Ciao ${r.nome},\n\nabbiamo ricevuto ${preventivo ? "la tua richiesta di preventivo per" : "il tuo preordine di"} I Binari del Tempo — Calendario 2027.\n\n${riepilogo}\n\n${seguito}\n\nFerroViaLibera APS`;
-
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      "Idempotency-Key": `calendario-2027/${r.id}/${associazione ? "aps" : "cliente"}`,
-    },
-    body: JSON.stringify({
-      from: mittente,
-      to: [destinatario],
-      reply_to: associazione ? r.email : "info@ferrovialibera.it",
-      subject: `I Binari del Tempo 2027 · ${preventivo ? "Preventivo" : "Preordine"} ${codice}`,
-      text,
-    }),
-    signal: AbortSignal.timeout(6000),
-  });
-  return response.ok;
 }
 
 export async function POST(req: Request) {
@@ -113,7 +44,13 @@ export async function POST(req: Request) {
     return risposta({ error: "Controlla quantità, modalità di consegna, nome ed email." }, 400);
   }
 
+  const dominio = email.split("@")[1];
+  if (typeof b.email !== "string" || b.email.trim().length > 254 ||
+      /(^|\.)(example\.(com|net|org)|example|invalid|localhost|test)$/.test(dominio)) {
+    return risposta({ error: "Inserisci una casella email reale per ricevere la conferma." }, 400);
+  }
   const ordine = calcolaOrdine(a3, a5, consegna);
+  if (ordine.modalita !== "preventivo" && a3 + a5 > 5) return risposta({ error: "Puoi prenotare fino a cinque copie. Per gruppi scrivi a info@ferrovialibera.it." }, 400);
   const indirizzo = ordine.modalita === "spedizione" ? {
     via: testo(b.indirizzo?.via, 180),
     cap: testo(b.indirizzo?.cap, 5),
@@ -130,36 +67,57 @@ export async function POST(req: Request) {
 
   try {
     const db = supabaseAdmin();
-    const { data, error } = await db.rpc("calendario_2027_registra", {
-      p_id: id, p_a3: a3, p_a5: a5, p_nome: nome, p_email: email,
+    const ip = req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (process.env.VERCEL && !ip) return risposta({ error: "Verifica temporaneamente indisponibile." }, 503);
+    await rateLimitKey("calendario:rete:" + (ip || "locale"), 20);
+    const segreto = process.env.CALENDARIO_TURNSTILE_SECRET;
+    if (segreto || process.env.NEXT_PUBLIC_CALENDARIO_TURNSTILE_SITE_KEY) {
+      if (!segreto || !process.env.NEXT_PUBLIC_CALENDARIO_TURNSTILE_SITE_KEY) throw new Error("CONFIG");
+      if (typeof b.token !== "string" || !b.token || b.token.length > 2048) return risposta({ error: "Completa la verifica antispam." }, 400);
+      const controllo = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+        method: "POST", body: new URLSearchParams({ secret: segreto, response: b.token }),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!controllo.ok) throw new Error("TURNSTILE");
+      const esito = await controllo.json();
+      if (!esito.success || esito.action !== "preordine" ||
+          !["ferrovialibera.it","www.ferrovialibera.it"].includes(esito.hostname)) {
+        return risposta({ error: "Verifica antispam scaduta o non valida. Riprova." }, 400);
+      }
+    }
+    await rateLimitKey("calendario:email:" + email, 3);
+    const dati = {
+      p_a3: a3, p_a5: a5, p_nome: nome, p_email: email,
       p_indirizzo: indirizzo, p_modalita: ordine.modalita, p_totale: ordine.totale,
-    }).single<Richiesta>();
-    if (error?.message === "disponibilita_insufficiente") {
-      return risposta({ error: "La disponibilità è cambiata. Aggiorna le quantità e riprova.", aggiornaStock: true }, 409);
+    };
+    const token = createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY!)
+      .update("calendario-verifica-v1:" + id + ":" + JSON.stringify(dati)).digest("hex");
+    const hash = createHash("sha256").update(token).digest("hex");
+    const { error } = await db.from("calendario_2027_verifiche").insert({ id, dati, token_hash: hash });
+    if (error && error.code !== "23505") throw error;
+    if (error) {
+      const { data: precedente, error: lettura } = await db.from("calendario_2027_verifiche")
+        .select("token_hash,scade_il,confermata_il,annullata").eq("id", id).single();
+      if (lettura) throw lettura;
+      if (precedente.token_hash !== hash || precedente.annullata || precedente.confermata_il ||
+          Date.parse(precedente.scade_il) <= Date.now()) {
+        return risposta({ error: "Richiesta chiusa o modificata. Ricarica la pagina per ricominciare." }, 409);
+      }
     }
-    if (error?.message === "richiesta_diversa") return risposta({ error: "Richiesta già registrata con altri dati." }, 409);
-    if (error || !data) throw error;
-    if (data.annullato) return risposta({ error: "La richiesta è stata annullata." }, 409);
-
-    const destinatario = process.env.NOTIFICA_EMAIL || "info@ferrovialibera.it";
-    const invii = await Promise.allSettled([
-      data.email_cliente || inviaEmail(data, email, false, key, mittente),
-      data.email_associazione || inviaEmail(data, destinatario, true, key, mittente),
-    ]);
-    const [cliente, associazione] = invii.map(esito => esito.status === "fulfilled" && esito.value);
-    if (cliente !== data.email_cliente || associazione !== data.email_associazione) {
-      await db.from("calendario_2027_richieste").update({
-        ...(cliente ? { email_cliente: true } : {}),
-        ...(associazione ? { email_associazione: true } : {}),
-      }).eq("id", id);
-    }
-    return risposta({
-      codice: id.slice(0, 8).toUpperCase(),
-      emailInviata: cliente,
-      preventivo: data.modalita === "preventivo",
-      bonifico: data.totale === null ? null : coordinateBonifico(),
+    const link = "https://www.ferrovialibera.it/negozio/calendario-2027/conferma#" + id + "." + token;
+    const esito = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json",
+        "Idempotency-Key": "calendario-verifica/" + id },
+      body: JSON.stringify({ from: mittente, to: [email], subject: "Conferma la richiesta · I Binari del Tempo",
+        text: "Hai richiesto " + a3 + " calendari A3 e " + a5 + " calendari A5. Conferma entro 30 minuti: " + link +
+          "\nLe disponibilità saranno verificate alla conferma. Se non hai inviato la richiesta puoi ignorare questa email." }),
+      signal: AbortSignal.timeout(6000),
     });
-  } catch {
+    if (!esito.ok) throw new Error("MAIL");
+    return risposta({ verifica: true });
+  } catch (errore) {
+    if (errore instanceof Error && errore.message === "RATE") return risposta({ error: "Troppi tentativi. Riprova tra dieci minuti." }, 429);
     return risposta({ error: "Servizio momentaneamente non disponibile. Riprova tra poco." }, 503);
   }
 }
